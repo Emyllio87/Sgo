@@ -1,0 +1,244 @@
+# SGO — Sistema de Gerenciamento de Obras
+
+Implementação do sistema descrito nos documentos de requisitos (visão, análise de
+requisitos, ERS, casos de uso, pontos de função e protótipos), com backend em
+Spring Boot, banco relacional, migrations versionadas, testes automatizados e
+interface web em Bootstrap.
+
+## Estrutura do projeto
+
+```text
+sgo/
+├── backend/                  # projeto Maven (Spring Boot)
+│   ├── pom.xml
+│   └── src/
+│       ├── main/java/br/ueg/sgo/
+│       │   ├── controller/   # todos os controllers REST
+│       │   ├── service/      # todos os services e validadores
+│       │   ├── repository/   # todos os repositórios Spring Data
+│       │   ├── model/        # entidades e enums do domínio
+│       │   ├── config/       # sessão, segurança e dados iniciais
+│       │   └── exception/    # exceções e handler global
+│       ├── main/resources/   # application*.yml e migrations Flyway
+│       └── test/
+├── frontend/                 # HTML, CSS e JavaScript puros
+│   ├── index.html            # login
+│   ├── painel.html           # uma página HTML para cada tela
+│   ├── diarias.html
+│   ├── pagamentos.html
+│   ├── gastos.html
+│   ├── compras.html
+│   ├── prestacoes.html
+│   ├── ferramentas.html
+│   ├── locacoes.html
+│   ├── obras.html
+│   ├── fornecedores.html
+│   ├── funcionarios.html
+│   ├── usuarios.html
+│   ├── layout.js             # navbar, menu lateral e modais compartilhados
+│   ├── app.js
+│   └── styles.css
+└── scripts/
+```
+
+A organização é por camada: `controller`, `service`, `repository` e `model`
+reúnem, cada uma, os arquivos de todas as entidades. O Maven copia `frontend/`
+para `backend/target/classes/static`, portanto a interface continua sendo servida
+pelo Spring Boot em `http://localhost:8080`.
+
+## Stack
+
+- Java 21 + Spring Boot 3.3.5
+- Spring Data JPA + Hibernate
+- Flyway (migrations versionadas)
+- PostgreSQL 17 (banco padrão da aplicação); H2 em modo PostgreSQL apenas nos testes automatizados
+- Bootstrap 5 + JavaScript puro (sem build de front-end)
+- OpenPDF para geração dos relatórios
+- JUnit 5 + AssertJ + MockMvc
+- Node.js LTS e Chrome/Chromium apenas para a verificação automatizada da interface
+  em 360 px; não são necessários para executar o SGO em produção
+
+## Como executar
+
+```bash
+cd backend
+
+# testes
+mvn test
+
+# aplicação (PostgreSQL; veja a seção PostgreSQL para DB_URL/DB_USER/DB_PASSWORD)
+mvn spring-boot:run
+
+# ou
+mvn -DskipTests package
+java -jar target/sgo-1.0.0.jar
+```
+
+Acesse <http://localhost:8080>. Os comandos Maven devem ser executados dentro de
+`backend/`; o diretório `frontend/` é copiado automaticamente para o classpath.
+
+Usuários criados automaticamente no primeiro start (banco vazio):
+
+| E-mail | Senha | Perfil |
+|---|---|---|
+| admin@sgo.test | Admin123 | ADMIN |
+| gestor@sgo.test | Senha123 | GESTOR |
+| financeiro@sgo.test | Senha123 | FINANCEIRO |
+| almox@sgo.test | Senha123 | ALMOXARIFADO |
+
+### PostgreSQL
+
+O PostgreSQL é o banco padrão da aplicação (perfil `postgres`, ativado via
+`spring.profiles.default`). Por padrão a conexão é
+`jdbc:postgresql://localhost:5432/sgo` com usuário/senha `sgo`/`sgo`:
+
+```bash
+createdb -U sgo sgo
+mvn spring-boot:run
+# ou
+java -jar target/sgo-1.0.0.jar
+```
+
+Para usar outro banco, informe `DB_URL`, `DB_USER` e `DB_PASSWORD` por variáveis
+de ambiente (ou pelas mesmas opções na linha de comando). O perfil também pode
+ser ativado explicitamente com `--spring.profiles.active=postgres`. O H2 ficou
+restrito ao escopo `test` do Maven e ao perfil `test`, usado apenas pelos testes
+automatizados, para não tocar no banco real.
+
+O perfil foi validado com PostgreSQL 17.11 real. As migrations criam as 18
+tabelas de negócio, a tabela técnica `sessao` e as sequências `PO`/`OC`.
+
+O script `scripts/migrar-para-5432.sh` documenta a migração de um cluster
+temporário em 5433 para o cluster padrão em 5432, incluindo a conferência das
+contagens e das migrations.
+
+### Anexos
+
+Ficam fora do banco, em `sgo.anexos.pasta` (padrão `~/sgo-anexos`), conforme
+RNF06. O caminho pode ser alterado pela variável `SGO_ANEXOS_PASTA`; use uma
+pasta persistente (fora de `/tmp`), pois os anexos precisam sobreviver à
+reinicialização do servidor. A pasta antiga `/tmp/sgo-anexos` é migrada
+automaticamente na inicialização, e os caminhos gravados no banco continuam
+válidos. Limite de 5 MB e formatos jpg/png/pdf (decisão D02). Na interface é
+possível anexar um arquivo ou tirar a foto na hora (`capture="environment"`).
+
+### Segurança da sessão (RNF03)
+
+O login cria um token opaco de 32 bytes gravado na tabela `sessao` e o entrega
+no cookie `SGO_SESSAO` (**HttpOnly**, `SameSite=Lax`, `Path=/`, validade de 8 h).
+Um segundo token, o CSRF, vai no cookie `SGO_CSRF` (legível pelo JavaScript) e
+precisa ser repetido no cabeçalho `X-CSRF-Token` em todo POST/PUT/PATCH/DELETE.
+O filtro `SessaoFiltro` responde **401** sem sessão válida e **403** com CSRF
+ausente/incorreto; o logout apaga o registro e os cookies. Em produção ative
+`sgo.seguranca.cookie-secure=true` (HTTPS) e troque `sgo.seguranca.sessao-horas`
+conforme a política.
+
+### WhatsApp
+
+Com `WHATSAPP_TOKEN` e `WHATSAPP_PHONE_ID` configurados, o botão **WhatsApp**
+envia o PDF do pedido pela WhatsApp Cloud API (Meta). Sem credenciais, a
+interface tenta compartilhar o PDF pelo compartilhamento nativo do navegador
+(Web Share API); se o recurso não estiver disponível, baixa o PDF e abre a
+conversa do destinatário no WhatsApp para anexar o arquivo manualmente. O link
+`wa.me` não permite anexar arquivos automaticamente.
+
+## O que está implementado
+
+| Área | Recursos |
+|---|---|
+| Acesso | login com sessão em cookie HttpOnly + CSRF, perfis, troca de senha com política, senha temporária, último ADMIN protegido, escopo por obra |
+| Obras | cadastro, edição, status (ativa/inativa, com reativação), exclusão (bloqueada quando há dados vinculados) e listagem |
+| Funcionários | cadastro com validação de CPF, telefone, inativação (histórico preservado), exclusão (ADMIN, bloqueada quando há diárias), PIX |
+| Fornecedores | cadastro com validação de CPF/CNPJ, contato obrigatório para novos pedidos, inativação, exclusão (ADMIN, bloqueada quando há pedidos/ordens) |
+| Diárias | lançamento individual ou para todos os ativos da obra (com aviso de duplicidade e data não futura), fechamento transacional por período, reabertura (ADMIN) somente se pendente, edição e exclusão (ADMIN) auditadas, histórico de fechadas (pagas ou não) com recálculo de pagamento/gasto na exclusão |
+| Pagamentos | listagem com filtros, PIX visível só para ADMIN/FINANCEIRO, pagamento idempotente, gasto com origem única, diárias/ordens marcadas como pagas, exportação CSV |
+| Gastos | consulta por obra, categoria e período, com total, exportação CSV |
+| Pedidos e Solicitação de Pagamento | pedido de orçamento com itens, numeração PO, edição e exclusão (bloqueada após gerar ordem), cancelamento só de ENVIADO, conversão em ordem, ordem direta, numeração N.001 com lock pessimista, aprovação gera pagamento pendente, cancelamento remove pagamento pendente, anexo com troca/remoção, foto/miniatura, texto copiável para WhatsApp |
+| Prestação | abertura, edição dos dados enquanto aberta, lançamentos numerados com edição, exclusão com renumeração, categorias personalizadas com criação, edição e remoção, saldo e aviso de estouro na tela (rótulo de crédito/reembolso somente no PDF), fechamento gera um gasto por despesa e bloqueia edição, anexo/foto com miniatura por lançamento |
+| Ferramentas | cadastro único por nome, quantidade por obra |
+| Locação | locação de ferramentas e equipamentos por obra, com fornecedor cadastrado, descrição, quantidade, unidade, valor, recorrência do vencimento (diária, semanal, quinzenal ou mensal), data de início, data de vencimento, status pendente/enviada para pagamento/pago, geração de solicitação de pagamento com os dados do fornecedor, aprovação e pagamento pela tela de pagamentos, atualização automática dos gastos e da próxima locação, botão pagar e encerrar, edição, exclusão e relatório PDF |
+| Relatórios | PDF do pedido, da ordem de compra, das diárias e da prestação de contas no mesmo modelo visual (título centralizado, identificação, dados em rótulo/valor, seções e rodapé com data/hora); CSV (compatível com Excel) de gastos e pagamentos |
+| WhatsApp | envio do PDF do pedido pela Cloud API quando configurada e link `wa.me` com o texto como alternativa |
+| Auditoria | criação, alteração, anexo, exclusão, mudança de status e pagamento de diária, pedido, ordem, pagamento e prestação |
+| Interface | uma página HTML por tela (painel, diárias, pagamentos, gastos, pedidos e solicitações de pagamento, prestação, ferramentas, locação, obras, fornecedores, funcionários e usuários), com login separado, layout compartilhado, ícones e botões padronizados; layout verificado em 360 px |
+
+### Backup e restauração (RNF06)
+
+O backup precisa cobrir **o banco e a pasta de anexos**, pois os arquivos ficam
+fora do banco por decisão de projeto.
+
+```bash
+# 1. Banco (formato customizado do PostgreSQL)
+PGPASSWORD=sgo pg_dump -h 127.0.0.1 -p 5432 -U sgo -Fc \
+  -f /tmp/sgo-backup.dump sgo
+
+# 2. Anexos
+tar -czf /tmp/sgo-anexos-backup.tgz -C "$HOME" sgo-anexos
+
+# 3. Restauração em banco vazio e em pasta temporária
+sudo -u postgres createdb -p 5432 -O sgo sgo_restore_check
+PGPASSWORD=sgo pg_restore -h 127.0.0.1 -p 5432 -U sgo \
+  -d sgo_restore_check /tmp/sgo-backup.dump
+mkdir -p /tmp/restore-anexos
+tar -xzf /tmp/sgo-anexos-backup.tgz -C /tmp/restore-anexos
+
+# 4. Conferência
+diff -r "$HOME/sgo-anexos" /tmp/restore-anexos/sgo-anexos
+```
+
+O roteiro foi executado em 27/10/2026 no PostgreSQL 17.11 local: as 20 tabelas
+tiveram contagens idênticas no banco restaurado, as migrations 1, 2 e 3 foram
+preservadas e os 20 arquivos de anexo existentes naquele momento foram
+restaurados com o mesmo checksum SHA-256 (`e46c2c50…e50`, calculado sobre os
+caminhos relativos). Em produção,
+guarde o dump e o arquivo `.tgz` em locais distintos e teste a restauração
+periodicamente.
+
+## Testes
+
+`mvn test` executa **189 testes** (15 classes), todos verdes:
+
+- `MigracaoTest` (4) — schema, tabela de sessão, migrations e seeds do Flyway
+- `AcessoTest` (13) — autenticação, política de senha, último ADMIN, escopo
+- `CadastroTest` (21) — obras (inclusive status e exclusão), funcionários e fornecedores (inclusive exclusão), CPF/CNPJ
+- `DiariaTest` (25) — lançamento, fechamento, reabertura, edição, histórico
+- `PagamentoTest` (11) — gasto, idempotência, PIX, origem única
+- `CompraTest` (20) — pedidos, ordens, aprovação, cancelamento, anexo, concorrência
+- `PrestacaoTest` (21) — numeração, renumeração, saldo, fechamento, reabertura, edição e categorias personalizadas
+- `FerramentaTest` (6) — cadastro, unicidade, quantidades
+- `ApiTest` (19) — login/cookies, 401 sem sessão, CSRF (403), permissões, PIX, expiração, 404, 405 e exclusões
+- `DocumentosTest` (14) — upload/download, formatos, tamanho, texto/WhatsApp, PDFs, locações e anexo de lançamento
+- `LocacaoFerramentaTest` (12) — cadastro, edição, exclusão, valor, recorrência, status/gastos, solicitação/aprovação/pagamento, geração da próxima locação, encerramento e validações
+- `ConformidadeServiceTest` (9) — PIX, cadastros, usuários, senhas, sessões, relatórios, paginação e auditoria
+- `ExportacaoTest` (4) — CSV de gastos/pagamentos, BOM, permissão, escape
+- `WhatsappServiceTest` (6) — Cloud API com servidor simulado, sem credenciais, falhas
+- `ArquiteturaTest` (4) — ArchUnit: camadas e anotações
+
+Os testes sobem o contexto Spring completo, aplicam as migrations Flyway e usam
+H2 em modo PostgreSQL. Não há mocks de repositório: as regras são exercitadas
+contra o banco. A cobertura dos serviços é medida pelo JaCoCo e o build falha
+abaixo de **80 %** de instruções no pacote `br.ueg.sgo.service`. O relatório fica em
+`backend/target/site/jacoco/index.html`.
+
+### Verificações não funcionais
+
+- **RNF01 — desempenho:** em PostgreSQL 17.11 real, foram inseridos 10.000
+  gastos e medida 12 vezes a listagem paginada
+  `GET /api/gastos?obraId=1&pagina=0&tamanho=20`. Resultado: mediana de
+  **41,6 ms**, máximo de **229,9 ms** na primeira execução (aquecimento da JVM),
+  com `total=10000` — abaixo do limite de 1 s.
+- **RNF02 — 360 px:** Chrome 156 headless, viewport 360×800, login e as 11 telas
+  internas. Em todas, `scrollWidth` do documento ficou menor ou igual a 360 px,
+  sem rolagem horizontal da página. O menu inferior quebra os atalhos em
+  linhas no celular, sem criar rolagem lateral.
+- **RNF06 — backup:** roteiro do banco e da pasta de anexos executado e
+  conferido, conforme seção anterior.
+
+## Decisões
+
+As decisões de projeto (D01–D17) e os casos de teste estão nos documentos em
+`Arquivos finais Construçao Software/arquivo md/`. A rastreabilidade oficial
+usa **CT01–CT34** e **CT78–CT100**. A suíte acrescenta os testes complementares
+**CT101–CT113** e **CT-IMP-01–CT-IMP-77 / CT-IMP-114–CT-IMP-127**, que não substituem nem
+renumeram os casos documentados.
+

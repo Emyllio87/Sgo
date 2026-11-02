@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: sgo
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true
+  profiles:
+    default: postgres
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: America/Sao_Paulo
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+server:
+  port: 8080
+
+sgo:
+  seguranca:
+    senha-minima: 8
+    sessao-horas: 8
+    cookie-sessao: SGO_SESSAO
+    cookie-csrf: SGO_CSRF
+    cookie-secure: ${COOKIE_SECURE:false}
+  anexos:
+    pasta: ${SGO_ANEXOS_PASTA:${user.home}/sgo-anexos}
+    tamanho-maximo-mb: 5
+  whatsapp:
+    token: ${WHATSAPP_TOKEN:}
+    phone-id: ${WHATSAPP_PHONE_ID:}
+    api-version: v20.0

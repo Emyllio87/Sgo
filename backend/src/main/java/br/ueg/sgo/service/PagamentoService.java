@@ -1,0 +1,203 @@
+package br.ueg.sgo.service;
+
+import br.ueg.sgo.service.AuditoriaService;
+import br.ueg.sgo.exception.NaoEncontradoException;
+import br.ueg.sgo.exception.RegraNegocioException;
+import br.ueg.sgo.service.AcessoService;
+
+import br.ueg.sgo.config.Sessao;
+import br.ueg.sgo.model.Diaria;
+import br.ueg.sgo.model.Gasto;
+import br.ueg.sgo.model.OrdemCompra;
+import br.ueg.sgo.model.Pagamento;
+import br.ueg.sgo.model.CategoriaDespesa;
+import br.ueg.sgo.model.StatusPrestacao;
+import br.ueg.sgo.model.CategoriaGasto;
+import br.ueg.sgo.model.OrigemGasto;
+import br.ueg.sgo.model.DestinatarioTipo;
+import br.ueg.sgo.model.StatusPedido;
+import br.ueg.sgo.model.OrigemPagamento;
+import br.ueg.sgo.model.StatusPagamento;
+import br.ueg.sgo.model.TipoPagamento;
+import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.StatusDiaria;
+import br.ueg.sgo.model.StatusOrdem;
+import br.ueg.sgo.model.StatusUsuario;
+import br.ueg.sgo.model.TipoDocumento;
+import br.ueg.sgo.repository.DiariaRepository;
+import br.ueg.sgo.repository.GastoRepository;
+import br.ueg.sgo.repository.OrdemRepository;
+import br.ueg.sgo.repository.PagamentoRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+public class PagamentoService {
+
+    private final PagamentoRepository pagamentos;
+    private final DiariaRepository diarias;
+    private final OrdemRepository ordens;
+    private final GastoRepository gastos;
+    private final LocacaoFerramentaService locacoes;
+    private final AcessoService acesso;
+    private final AuditoriaService auditoria;
+
+    public PagamentoService(PagamentoRepository pagamentos,
+                            DiariaRepository diarias,
+                            OrdemRepository ordens,
+                            GastoRepository gastos,
+                            LocacaoFerramentaService locacoes,
+                            AcessoService acesso,
+                            AuditoriaService auditoria) {
+        this.pagamentos = pagamentos;
+        this.diarias = diarias;
+        this.ordens = ordens;
+        this.gastos = gastos;
+        this.locacoes = locacoes;
+        this.acesso = acesso;
+        this.auditoria = auditoria;
+    }
+
+    public record PagamentoView(Long id, Long obraId, TipoPagamento tipo, String favorecido,
+                                String chavePix, java.math.BigDecimal valor,
+                                LocalDate periodoInicio, LocalDate periodoFim,
+                                StatusPagamento status) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<PagamentoView> listar(Sessao sessao, TipoPagamento tipo, StatusPagamento status,
+                                      Long obraId, LocalDate inicio, LocalDate fim) {
+        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.GESTOR);
+        if (obraId != null) {
+            acesso.exigirObra(sessao, obraId);
+        }
+        boolean podeVerPix = sessao.podeVerPix();
+
+        return pagamentos.buscar(tipo, status, obraId,
+                        inicio == null ? null : inicio.atStartOfDay(),
+                        fim == null ? null : fim.plusDays(1).atStartOfDay())
+                .stream()
+                .filter(p -> sessao.temObra(p.getObra().getId()))
+                .map(p -> new PagamentoView(
+                        p.getId(), p.getObra().getId(), p.getTipo(), p.getFavorecidoNome(),
+                        podeVerPix ? p.getChavePix() : null,
+                        p.getValor(), p.getPeriodoInicio(), p.getPeriodoFim(), p.getStatus()))
+                .toList();
+    }
+
+    @Transactional
+    public void excluir(Sessao sessao, Long pagamentoId) {
+        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN);
+
+        Pagamento pagamento = pagamentos.findById(pagamentoId)
+                .orElseThrow(() -> new NaoEncontradoException("pagamento não encontrado"));
+        acesso.exigirObra(sessao, pagamento.getObra().getId());
+
+        if (pagamento.getStatus() != StatusPagamento.PENDENTE) {
+            throw new RegraNegocioException("pagamento já pago não pode ser excluído");
+        }
+
+        if (pagamento.getTipo() == TipoPagamento.DIARIA) {
+            List<Diaria> fechadas = diarias.findByPagamentoId(pagamentoId);
+            for (Diaria diaria : fechadas) {
+                diaria.setStatus(StatusDiaria.ABERTA);
+                diaria.setPagamento(null);
+                auditoria.registrar("DIARIA", diaria.getId(), "status",
+                        StatusDiaria.FECHADA, StatusDiaria.ABERTA, sessao.usuarioId());
+            }
+            diarias.saveAll(fechadas);
+            diarias.flush();
+        } else if (pagamento.getTipo() == TipoPagamento.ORDEM_COMPRA
+                && pagamento.getOrigemId() != null) {
+            ordens.findById(pagamento.getOrigemId()).ifPresent(ordem -> {
+                if (ordem.getStatus() == StatusOrdem.APROVADA) {
+                    ordem.setStatus(StatusOrdem.CRIADA);
+                    ordens.save(ordem);
+                    auditoria.registrar("ORDEM", ordem.getId(), "status",
+                            StatusOrdem.APROVADA, StatusOrdem.CRIADA, sessao.usuarioId());
+                }
+            });
+        }
+
+        pagamentos.delete(pagamento);
+        pagamentos.flush();
+        auditoria.registrar("PAGAMENTO", pagamentoId, "exclusao",
+                StatusPagamento.PENDENTE, null, sessao.usuarioId());
+    }
+
+    @Transactional
+    public Gasto pagar(Sessao sessao, Long pagamentoId) {
+        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN);
+
+        Pagamento pagamento = pagamentos.findById(pagamentoId)
+                .orElseThrow(() -> new NaoEncontradoException("pagamento não encontrado"));
+        acesso.exigirObra(sessao, pagamento.getObra().getId());
+
+        int alterados = pagamentos.marcarPago(pagamentoId, LocalDateTime.now());
+        if (alterados == 0) {
+            throw new RegraNegocioException("pagamento já pago");
+        }
+        pagamento = pagamentos.findById(pagamentoId).orElseThrow();
+
+        Gasto gasto;
+        if (pagamento.getTipo() == TipoPagamento.DIARIA) {
+            gasto = novoGasto(pagamento);
+            gasto.setCategoria(CategoriaGasto.DIARIA);
+            gasto.setDescricao("Pagamento de diárias - " + pagamento.getFavorecidoNome());
+            for (Diaria diaria : diarias.findByPagamentoId(pagamentoId)) {
+                diaria.setStatus(StatusDiaria.PAGA);
+                diarias.save(diaria);
+                auditoria.registrar("DIARIA", diaria.getId(), "status",
+                        StatusDiaria.FECHADA, StatusDiaria.PAGA, sessao.usuarioId());
+            }
+            gasto = gastos.save(gasto);
+        } else {
+            OrdemCompra ordem = pagamento.getOrigemId() == null
+                    ? null
+                    : ordens.findById(pagamento.getOrigemId()).orElse(null);
+            if (ordem != null && ordem.getLocacao() != null) {
+                StatusOrdem anterior = ordem.getStatus();
+                ordem.setStatus(StatusOrdem.PAGA);
+                ordens.save(ordem);
+                auditoria.registrar("ORDEM", ordem.getId(), "status",
+                        anterior, StatusOrdem.PAGA, sessao.usuarioId());
+                gasto = locacoes.registrarPagamento(sessao, ordem.getLocacao().getId());
+            } else {
+                gasto = novoGasto(pagamento);
+                gasto.setCategoria(CategoriaGasto.COMPRA);
+                gasto.setFornecedorNome(ordem != null
+                        ? ordem.getFornecedor().getNome()
+                        : pagamento.getFavorecidoNome());
+                if (ordem != null) {
+                    StatusOrdem anterior = ordem.getStatus();
+                    ordem.setStatus(StatusOrdem.PAGA);
+                    ordens.save(ordem);
+                    auditoria.registrar("ORDEM", ordem.getId(), "status",
+                            anterior, StatusOrdem.PAGA, sessao.usuarioId());
+                    gasto.setDescricao("Ordem de compra " + ordem.getNumero());
+                } else {
+                    gasto.setDescricao("Ordem de compra");
+                }
+                gasto = gastos.save(gasto);
+            }
+        }
+
+        auditoria.registrar("PAGAMENTO", pagamentoId, "status",
+                StatusPagamento.PENDENTE, StatusPagamento.PAGO, sessao.usuarioId());
+        return gasto;
+    }
+
+    private Gasto novoGasto(Pagamento pagamento) {
+        Gasto gasto = new Gasto();
+        gasto.setObra(pagamento.getObra());
+        gasto.setValor(pagamento.getValor());
+        gasto.setData(LocalDate.now());
+        gasto.setOrigemTipo(OrigemGasto.PAGAMENTO);
+        gasto.setOrigemId(pagamento.getId());
+        return gasto;
+    }
+}

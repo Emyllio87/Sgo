@@ -1,0 +1,69 @@
+package br.ueg.sgo.controller;
+
+import br.ueg.sgo.config.Sessao;
+import br.ueg.sgo.service.Pagina;
+import br.ueg.sgo.service.Paginacao;
+import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.service.AcessoService;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Set;
+
+@RestController
+@RequestMapping("/api/usuarios")
+public class UsuarioController {
+
+    private final AcessoService acesso;
+
+    public UsuarioController(AcessoService acesso) {
+        this.acesso = acesso;
+    }
+
+    public record UsuarioRequest(String nome, String email, Perfil perfil, Set<Long> obras) {
+    }
+
+    @GetMapping
+    public List<AcessoService.UsuarioView> usuarios(Sessao sessao,
+                                                     @RequestParam(required = false) Integer pagina,
+                                                     @RequestParam(required = false) Integer tamanho,
+                                                     HttpServletResponse response) {
+        Pagina<AcessoService.UsuarioView> resultado = Paginacao.paginar(
+                acesso.listar(sessao), pagina, tamanho);
+        Paginacao.cabecalhos(response, resultado);
+        return resultado.itens();
+    }
+
+    @PostMapping
+    public String criarUsuario(Sessao sessao,
+                               @RequestBody UsuarioRequest req) {
+        return acesso.criarUsuario(sessao, req.nome(), req.email(), req.perfil(), req.obras());
+    }
+
+    @PutMapping("/{id}")
+    public AcessoService.UsuarioView atualizarUsuario(Sessao sessao, @PathVariable Long id,
+                                                      @RequestBody UsuarioRequest req) {
+        return acesso.atualizarUsuario(sessao, id, req.nome(), req.email(), req.perfil(), req.obras());
+    }
+
+    @PostMapping("/{id}/redefinir-senha")
+    public String redefinirSenha(Sessao sessao, @PathVariable Long id) {
+        return acesso.redefinirSenha(sessao, id);
+    }
+
+    @PatchMapping("/{id}/desativar")
+    public void desativarUsuario(Sessao sessao, @PathVariable Long id) {
+        acesso.desativar(sessao, id);
+    }
+
+    @PatchMapping("/{id}/reativar")
+    public void reativarUsuario(Sessao sessao, @PathVariable Long id) {
+        acesso.reativar(sessao, id);
+    }
+
+    @DeleteMapping("/{id}")
+    public void excluirUsuario(Sessao sessao, @PathVariable Long id) {
+        acesso.excluirUsuario(sessao, id);
+    }
+}
