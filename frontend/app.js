@@ -39,6 +39,22 @@ const esc = (texto) => String(texto ?? '')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
+function exibirObra() {
+    return (estado.todasObras || []).length > 1;
+}
+
+function nomeObra(id) {
+    if (id === null || id === undefined || id === '') return '—';
+    const obra = (estado.todasObras || []).find((item) => Number(item.id) === Number(id));
+    return obra ? obra.nome : `Obra ${id}`;
+}
+
+function obraDoRegistro(registro) {
+    if (!registro) return '—';
+    if (registro.obra && registro.obra.nome) return registro.obra.nome;
+    return nomeObra(registro.obraId ?? registro.obra?.id);
+}
+
 function cookie(nome) {
     const par = document.cookie.split('; ').find((item) => item.startsWith(nome + '='));
     return par ? decodeURIComponent(par.slice(nome.length + 1)) : null;
@@ -484,10 +500,15 @@ async function baixarPdfPedido(id) {
     return baixarPdf(`/pedidos/${id}/pdf`, `pedido-${id}.pdf`);
 }
 
-async function baixarCsv(caminho, nome) {
+async function baixarArquivo(caminho, nome, mensagem = 'Download gerado.') {
     const resposta = await fetch('/api' + caminho);
     if (!resposta.ok) {
-        notificar('Não foi possível exportar o arquivo', 'danger');
+        let aviso = 'Não foi possível gerar o arquivo';
+        try {
+            const corpo = await resposta.json();
+            if (corpo && corpo.mensagem) aviso = corpo.mensagem;
+        } catch { /* resposta sem JSON */ }
+        notificar(aviso, 'danger');
         return;
     }
     const blob = await resposta.blob();
@@ -496,7 +517,11 @@ async function baixarCsv(caminho, nome) {
     link.download = nome;
     link.click();
     URL.revokeObjectURL(link.href);
-    notificar('Exportação gerada.');
+    notificar(mensagem);
+}
+
+async function baixarCsv(caminho, nome) {
+    return baixarArquivo(caminho, nome, 'Exportação gerada.');
 }
 
 /* ------------------------------------------------------------ feedback --- */
@@ -596,20 +621,90 @@ document.addEventListener('click', (evento) => {
 
 /* ------------------------------------------------------------- sessão ---- */
 
+const PERMISSOES = [
+    ['PAINEL', 'Painel'],
+    ['DIARIAS', 'Diárias'],
+    ['PAGAMENTOS', 'Pagamentos'],
+    ['GASTOS', 'Gastos'],
+    ['COMPRAS', 'Pedidos e Solicitação de Pagamento'],
+    ['PRESTACOES', 'Prestação de contas'],
+    ['FERRAMENTAS', 'Ferramentas'],
+    ['LOCACOES', 'Locação de ferramentas'],
+    ['OBRAS', 'Obras'],
+    ['FORNECEDORES', 'Fornecedores'],
+    ['FUNCIONARIOS', 'Funcionários']
+];
+
+const PAGINA_POR_PERMISSAO = {
+    PAINEL: 'painel.html',
+    DIARIAS: 'diarias.html',
+    PAGAMENTOS: 'pagamentos.html',
+    GASTOS: 'gastos.html',
+    COMPRAS: 'compras.html',
+    PRESTACOES: 'prestacoes.html',
+    FERRAMENTAS: 'ferramentas.html',
+    LOCACOES: 'locacoes.html',
+    OBRAS: 'obras.html',
+    FORNECEDORES: 'fornecedores.html',
+    FUNCIONARIOS: 'funcionarios.html'
+};
+
+const PERMISSAO_POR_PAGINA = Object.fromEntries(
+    Object.entries(PAGINA_POR_PERMISSAO).map(([permissao, pagina]) => [
+        pagina.replace('.html', ''), permissao
+    ])
+);
+
+function permissoesDoUsuario(usuario = estado.usuario) {
+    if (!usuario) return [];
+    if (usuario.perfil === 'ADMIN') return PERMISSOES.map(([chave]) => chave);
+    return usuario.permissoes || [];
+}
+
+function temPermissao(permissao) {
+    return permissoesDoUsuario().includes(permissao);
+}
+
+function rotuloPerfil(perfil) {
+    return perfil === 'ADMIN' ? 'Administrador' : 'Usuário';
+}
+
+function rotuloPermissao(chave) {
+    return PERMISSOES.find(([valor]) => valor === chave)?.[1] || chave;
+}
+
+function paginaInicial(usuario = estado.usuario) {
+    if (!usuario || usuario.perfil === 'ADMIN') return 'painel.html';
+    const permissao = permissoesDoUsuario(usuario)
+        .find((chave) => PAGINA_POR_PERMISSAO[chave]);
+    return permissao ? PAGINA_POR_PERMISSAO[permissao] : 'painel.html';
+}
+
 function podeAdministrar() {
     return estado.usuario && estado.usuario.perfil === 'ADMIN';
 }
 
+function podeGerenciar(permissao) {
+    return podeAdministrar()
+        || (estado.usuario?.perfil === 'USUARIO' && temPermissao(permissao));
+}
+
 function podeVerPix() {
-    return estado.usuario && ['ADMIN', 'FINANCEIRO'].includes(estado.usuario.perfil);
+    if (!estado.usuario) return false;
+    return podeAdministrar() || estado.usuario.perfil === 'FINANCEIRO'
+        || (estado.usuario.perfil === 'USUARIO' && temPermissao('PAGAMENTOS'));
 }
 
 function podeFecharDiarias() {
-    return estado.usuario && ['ADMIN', 'FINANCEIRO'].includes(estado.usuario.perfil);
+    if (!estado.usuario) return false;
+    return podeAdministrar() || estado.usuario.perfil === 'FINANCEIRO'
+        || (estado.usuario.perfil === 'USUARIO' && temPermissao('DIARIAS'));
 }
 
 function podeGerenciarCategorias() {
-    return estado.usuario && ['ADMIN', 'FINANCEIRO', 'GESTOR'].includes(estado.usuario.perfil);
+    if (!estado.usuario) return false;
+    return podeAdministrar() || ['FINANCEIRO', 'GESTOR'].includes(estado.usuario.perfil)
+        || (estado.usuario.perfil === 'USUARIO' && temPermissao('PRESTACOES'));
 }
 
 function abrirModalSenha(obrigatoria) {
@@ -647,7 +742,7 @@ $('#form-login')?.addEventListener('submit', async (evento) => {
             })
         });
         estado.usuario = sessao;
-        window.location.href = 'painel.html';
+        window.location.href = paginaInicial(sessao);
     } catch (e) {
         $('#login-erro').textContent = e.message;
         $('#login-erro').classList.remove('d-none');
@@ -711,7 +806,7 @@ async function iniciar() {
     const info = $('#usuario-info');
     if (info) {
         info.innerHTML = `<i class="bi bi-person-circle" aria-hidden="true"></i>`
-            + `<span>${esc(estado.usuario.nome)} (${esc(estado.usuario.perfil)})</span>`;
+            + `<span>${esc(estado.usuario.nome)} (${esc(rotuloPerfil(estado.usuario.perfil))})</span>`;
     }
     $('#tela-login')?.classList.add('d-none');
     $('#app')?.classList.remove('d-none');
@@ -734,12 +829,53 @@ function aplicarPermissoes() {
     $$('[data-somente-admin]').forEach((elemento) => {
         elemento.classList.toggle('d-none', !podeAdministrar());
     });
-    if (estado.pagina === 'usuarios' && !podeAdministrar()) {
-        window.location.href = 'painel.html';
-        return false;
+    $$('[data-permissao]').forEach((elemento) => {
+        elemento.classList.toggle('d-none', !temPermissao(elemento.dataset.permissao));
+    });
+    const cadastros = $$('[data-grupo="cadastros"]');
+    const grupoCadastros = $('#menu-grupo-cadastros');
+    if (grupoCadastros) {
+        grupoCadastros.classList.toggle('d-none',
+            cadastros.length > 0 && cadastros.every((elemento) => elemento.classList.contains('d-none')));
     }
+    const marca = document.querySelector('.navbar-brand');
+    if (marca) marca.setAttribute('href', paginaInicial());
+
+    const administracao = estado.pagina === 'usuarios' || estado.pagina === 'configuracoes';
+    if (administracao && !podeAdministrar()) {
+        return mostrarAcessoNegado();
+    }
+    const permissao = PERMISSAO_POR_PAGINA[estado.pagina];
+    if (permissao && !temPermissao(permissao)) {
+        return mostrarAcessoNegado();
+    }
+
     $('#btn-abrir-fechar-diarias')?.classList.toggle('d-none', !podeFecharDiarias());
     return true;
+}
+
+function mostrarAcessoNegado() {
+    const conteudo = $('#conteudo');
+    const semTelas = !podeAdministrar() && permissoesDoUsuario().length === 0;
+    if (conteudo) {
+        conteudo.innerHTML = `
+            <div class="alert alert-danger border-0 shadow-sm d-flex gap-3 align-items-start" role="alert">
+                <i class="bi bi-shield-lock-fill fs-2" aria-hidden="true"></i>
+                <div>
+                    <h1 class="h5 mb-2">Usuário Não Tem Permissão de Acesso</h1>
+                    <p class="mb-2">
+                        Você não tem permissão para acessar esta página.
+                        Fale com o administrador para liberar o acesso.
+                    </p>
+                    ${semTelas
+                        ? '<span class="small">Nenhuma tela foi liberada para este usuário. Use o botão Sair no topo.</span>'
+                        : `<a class="btn btn-sm btn-outline-danger" href="${paginaInicial()}">
+                               <i class="bi bi-arrow-left me-1"></i>Ir para uma página permitida
+                           </a>`}
+                </div>
+            </div>`;
+    }
+    return false;
 }
 
 function montarSeletorObras() {
@@ -778,6 +914,7 @@ $('#obra-atual')?.addEventListener('change', async (evento) => {
     estado.obraId = Number(evento.target.value);
     estado.prestacaoId = null;
     Object.keys(estado.paginas).forEach((chave) => { estado.paginas[chave] = 0; });
+    limparEdicoesDaPagina();
     try {
         await sincronizarObra(true);
         await carregarBase();
@@ -786,6 +923,39 @@ $('#obra-atual')?.addEventListener('change', async (evento) => {
         erro(e);
     }
 });
+
+function limparEdicoesDaPagina() {
+    Object.keys(estado.editando).forEach((chave) => { estado.editando[chave] = null; });
+    estado.prestacaoDetalhe = null;
+    switch (estado.pagina) {
+        case 'compras':
+            limparFormPedido();
+            limparFormOrdem();
+            break;
+        case 'ferramentas':
+            limparFormFerramenta();
+            break;
+        case 'locacoes':
+            limparFormLocacao();
+            break;
+        case 'obras':
+            limparFormObra();
+            break;
+        case 'funcionarios':
+            limparFormFuncionario();
+            break;
+        case 'fornecedores':
+            limparFormFornecedor();
+            break;
+        case 'prestacoes':
+            if ($('#prestacao-titulo')) $('#prestacao-titulo').value = '';
+            if ($('#prestacao-data')) $('#prestacao-data').value = hoje();
+            if ($('#prestacao-valor')) $('#prestacao-valor').value = '';
+            break;
+        default:
+            break;
+    }
+}
 
 $('#menu')?.addEventListener('click', (evento) => {
     const botao = evento.target.closest('[data-page]');
@@ -812,6 +982,7 @@ async function carregarPagina(nome) {
         case 'fornecedores': return carregarFornecedores();
         case 'funcionarios': return carregarFuncionarios();
         case 'usuarios': return carregarUsuarios();
+        case 'configuracoes': return carregarConfiguracoes();
     }
 }
 
@@ -821,7 +992,9 @@ async function carregarBase() {
     estado.funcionarios = estado.obraId
         ? await api(`/obras/${estado.obraId}/funcionarios?ativos=true&tamanho=100`)
         : [];
-    estado.fornecedores = await api('/fornecedores?tamanho=100');
+    const parametrosFornecedores = new URLSearchParams({ tamanho: '100' });
+    if (estado.obraId) parametrosFornecedores.set('obraId', estado.obraId);
+    estado.fornecedores = await api(`/fornecedores?${parametrosFornecedores}`);
     estado.categoriasDespesa = await api('/categorias-despesa');
 
     const opcoesFuncionarios = estado.funcionarios
@@ -890,10 +1063,30 @@ async function carregarBase() {
 
     const opcoesObras = estado.todasObras
         .map((obra) => `<option value="${obra.id}">${esc(obra.nome)}</option>`).join('');
-    ['#user-obra', '#edit-user-obra'].forEach((seletor) => {
-        const elemento = $(seletor);
-        if (elemento) elemento.innerHTML = opcoesObras;
-    });
+    const userObra = $('#user-obra');
+    if (userObra) {
+        const selecionadas = Array.from(userObra.selectedOptions).map((opcao) => opcao.value);
+        userObra.innerHTML = opcoesObras;
+        const alvo = selecionadas.length > 0
+            ? selecionadas
+            : (estado.obraId ? [String(estado.obraId)] : []);
+        Array.from(userObra.options).forEach((opcao) => {
+            opcao.selected = alvo.includes(opcao.value);
+        });
+    }
+    const editUserObra = $('#edit-user-obra');
+    if (editUserObra) editUserObra.innerHTML = opcoesObras;
+    const fornObra = $('#forn-obra');
+    if (fornObra) {
+        const selecionadas = Array.from(fornObra.selectedOptions).map((opcao) => opcao.value);
+        fornObra.innerHTML = opcoesObras;
+        const alvo = selecionadas.length > 0
+            ? selecionadas
+            : (estado.obraId ? [String(estado.obraId)] : []);
+        Array.from(fornObra.options).forEach((opcao) => {
+            opcao.selected = alvo.includes(opcao.value);
+        });
+    }
 }
 
 /* -------------------------------------------------------------- painel --- */
@@ -906,20 +1099,32 @@ async function carregarPainel() {
         $('#painel-lista').innerHTML = '<p class="tabela-vazia mb-0">Selecione ou cadastre uma obra.</p>';
         return;
     }
-    const gastos = await api(`/gastos?obraId=${estado.obraId}&tamanho=100`);
-    const pendentes = await apiPagina(`/pagamentos?obraId=${estado.obraId}&status=PENDENTE&tamanho=100`);
+    const podeGastos = temPermissao('GASTOS');
+    const podePagamentos = temPermissao('PAGAMENTOS');
+    const gastos = podeGastos
+        ? await api(`/gastos?obraId=${estado.obraId}&tamanho=100`)
+        : { total: 0 };
+    const pendentes = podePagamentos
+        ? await apiPagina(`/pagamentos?obraId=${estado.obraId}&status=PENDENTE&tamanho=100`)
+        : { itens: [], total: 0 };
     const totalPendente = pendentes.itens.reduce((soma, p) => soma + Number(p.valor), 0);
 
-    $('#painel-gastos').textContent = fmt(gastos.total);
-    $('#painel-pendentes').textContent = pendentes.total;
-    $('#painel-pendente-valor').textContent = fmt(totalPendente);
+    $('#painel-gastos').textContent = podeGastos ? fmt(gastos.total) : '—';
+    $('#painel-pendentes').textContent = podePagamentos ? pendentes.total : '—';
+    $('#painel-pendente-valor').textContent = podePagamentos ? fmt(totalPendente) : '—';
 
+    if (!podePagamentos) {
+        $('#painel-lista').innerHTML = '<p class="tabela-vazia mb-0">Sem permissão para consultar pagamentos.</p>';
+        return;
+    }
+    const mostrarObra = exibirObra();
     $('#painel-lista').innerHTML = pendentes.itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhum pagamento pendente.</p>'
         : `<table class="table table-sm">
-             <thead><tr><th>Favorecido</th><th>Tipo</th><th>Valor</th><th>Período</th></tr></thead>
+             <thead><tr>${mostrarObra ? '<th>Obra</th>' : ''}<th>Favorecido</th><th>Tipo</th><th>Valor</th><th>Período</th></tr></thead>
              <tbody>${pendentes.itens.map((p) => `
                 <tr>
+                  ${mostrarObra ? `<td>${esc(obraDoRegistro(p))}</td>` : ''}
                   <td>${esc(p.favorecido)}</td>
                   <td>${p.tipo === 'DIARIA' ? 'Diária' : 'Solicitação de pagamento'}</td>
                   <td>${fmt(p.valor)}</td>
@@ -943,7 +1148,14 @@ async function carregarDiarias() {
     if (!$('#historico-fim').value) {
         $('#historico-fim').value = hoje();
     }
-    await carregarDiariasAbertas();
+    if (estado.abaDiarias === 'historico') {
+        if ($('#historico-inicio').value && $('#historico-fim').value
+                && $('#historico-funcionario').value) {
+            await carregarHistorico();
+        }
+    } else {
+        await carregarDiariasAbertas();
+    }
 }
 
 async function carregarDiariasAbertas() {
@@ -960,13 +1172,15 @@ async function carregarDiariasAbertas() {
         return;
     }
     const mostrarFuncionario = !funcionarioId;
+    const mostrarObra = exibirObra();
     const total = diarias.reduce((soma, d) => soma + Number(d.valor) + Number(d.adicional), 0);
     $('#diarias-abertas').innerHTML = `
         <table class="table table-sm">
-          <thead><tr>${mostrarFuncionario ? '<th>Funcionário</th>' : ''}<th>Data</th><th>Valor</th><th>Adicional</th><th>Observação</th><th class="text-end">Ações</th></tr></thead>
+          <thead><tr>${mostrarFuncionario ? '<th>Funcionário</th>' : ''}${mostrarObra ? '<th>Obra</th>' : ''}<th>Data</th><th>Valor</th><th>Adicional</th><th>Observação</th><th class="text-end">Ações</th></tr></thead>
           <tbody>${diarias.map((d) => `
             <tr>
               ${mostrarFuncionario ? `<td>${esc(d.funcionario.nome)}</td>` : ''}
+              ${mostrarObra ? `<td>${esc(obraDoRegistro(d))}</td>` : ''}
               <td>${dataBr(d.data)}</td>
               <td>${fmt(d.valor)}</td>
               <td>${fmt(d.adicional)}</td>
@@ -982,7 +1196,7 @@ async function carregarDiariasAbertas() {
                     : ''}</td>
             </tr>`).join('')}
           </tbody>
-          <tfoot><tr><th colspan="${mostrarFuncionario ? 5 : 4}" class="text-end">Total</th><th colspan="1">${fmt(total)}</th></tr></tfoot>
+          <tfoot><tr><th colspan="${(mostrarFuncionario ? 5 : 4) + (mostrarObra ? 1 : 0)}" class="text-end">Total</th><th colspan="1">${fmt(total)}</th></tr></tfoot>
         </table>`;
 }
 
@@ -1012,6 +1226,7 @@ async function carregarHistorico() {
         return;
     }
     const pagina = estado.paginas.historico;
+    const mostrarObra = exibirObra();
     const caminho = todos
         ? `/diarias/historico?obraId=${estado.obraId}&inicio=${inicio}&fim=${fim}&pagina=${pagina}&tamanho=20`
         : `/funcionarios/${funcionarioId}/diarias/historico?inicio=${inicio}&fim=${fim}&pagina=${pagina}&tamanho=20`;
@@ -1022,10 +1237,11 @@ async function carregarHistorico() {
     $('#historico-diarias').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhuma diária fechada no período.</p>'
         : `<table class="table table-sm">
-             <thead><tr>${todos ? '<th>Funcionário</th>' : ''}<th>Data</th><th>Período</th><th>Valor</th><th>Adicional</th><th>Total</th><th>Observação</th><th>Status</th>${podeAdministrar() ? '<th class="text-end">Ações</th>' : ''}</tr></thead>
+             <thead><tr>${todos ? '<th>Funcionário</th>' : ''}${mostrarObra ? '<th>Obra</th>' : ''}<th>Data</th><th>Período</th><th>Valor</th><th>Adicional</th><th>Total</th><th>Observação</th><th>Status</th>${podeAdministrar() ? '<th class="text-end">Ações</th>' : ''}</tr></thead>
              <tbody>${itens.map((d) => `
                <tr>
                  ${todos ? `<td>${esc(d.funcionario.nome)}</td>` : ''}
+                 ${mostrarObra ? `<td>${esc(obraDoRegistro(d))}</td>` : ''}
                  <td>${dataBr(d.data)}</td>
                  <td>${d.periodoInicio && d.periodoFim ? `${dataBr(d.periodoInicio)} a ${dataBr(d.periodoFim)}` : '—'}</td>
                  <td>${fmt(d.valor)}</td>
@@ -1352,14 +1568,17 @@ async function carregarPagamentos() {
     parametros.set('tamanho', 20);
 
     const { itens, total } = await apiPagina(`/pagamentos?${parametros}`);
-    const podePagar = ['ADMIN', 'FINANCEIRO'].includes(estado.usuario.perfil);
+    const podePagar = podeAdministrar() || estado.usuario.perfil === 'FINANCEIRO'
+        || (estado.usuario.perfil === 'USUARIO' && temPermissao('PAGAMENTOS'));
+    const mostrarObra = exibirObra();
 
     $('#lista-pagamentos').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhum pagamento encontrado.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr><th>Favorecido</th><th>Tipo</th><th>Valor</th><th>Período</th><th>PIX</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+             <thead><tr>${mostrarObra ? '<th>Obra</th>' : ''}<th>Favorecido</th><th>Tipo</th><th>Valor</th><th>Período</th><th>PIX</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${itens.map((p) => `
                <tr>
+                 ${mostrarObra ? `<td>${esc(obraDoRegistro(p))}</td>` : ''}
                  <td>${esc(p.favorecido)}</td>
                  <td>${p.tipo === 'DIARIA' ? 'Diária' : 'Ordem de compra'}</td>
                  <td>${fmt(p.valor)}</td>
@@ -1426,13 +1645,15 @@ async function carregarGastos() {
     parametros.set('tamanho', 20);
 
     const { itens, total, corpo } = await apiPagina(`/gastos?${parametros}`);
+    const mostrarObra = exibirObra();
     $('#gastos-total').textContent = fmt(corpo ? corpo.total : 0);
     $('#lista-gastos').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhum gasto no período.</p>'
         : `<table class="table table-sm">
-             <thead><tr><th>Data</th><th>Fornecedor</th><th>Categoria</th><th>Descrição</th><th>Origem</th><th>Valor</th></tr></thead>
+             <thead><tr>${mostrarObra ? '<th>Obra</th>' : ''}<th>Data</th><th>Fornecedor</th><th>Categoria</th><th>Descrição</th><th>Origem</th><th>Valor</th></tr></thead>
              <tbody>${itens.map((g) => `
                <tr>
+                 ${mostrarObra ? `<td>${esc(obraDoRegistro(g))}</td>` : ''}
                  <td>${dataBr(g.data)}</td>
                  <td>${esc(g.fornecedorNome || '—')}</td>
                  <td>${esc(ROTULOS_CATEGORIA_GASTO[g.categoria] || g.categoria)}</td>
@@ -1638,13 +1859,15 @@ function limparFormPedido() {
 $('#btn-cancelar-edicao-pedido')?.addEventListener('click', limparFormPedido);
 
 function renderPedidos(pedidos) {
+    const mostrarObra = exibirObra();
     $('#lista-pedidos').innerHTML = pedidos.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhum pedido cadastrado.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr><th>Número</th><th>Destinatário</th><th>Itens</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+             <thead><tr><th>Número</th>${mostrarObra ? '<th>Obra</th>' : ''}<th>Destinatário</th><th>Itens</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${pedidos.map((p) => `
                <tr>
                  <td><strong>${esc(p.numero)}</strong></td>
+                 ${mostrarObra ? `<td>${esc(obraDoRegistro(p))}</td>` : ''}
                  <td>${esc(p.destinatarioNome || (p.fornecedor && p.fornecedor.nome) || '—')}</td>
                  <td>${p.itens.length}</td>
                  <td><span class="badge text-bg-secondary">${rotuloStatusPedido(p.status)}</span></td>
@@ -1671,13 +1894,15 @@ function renderPedidos(pedidos) {
 }
 
 function renderOrdens(ordens) {
+    const mostrarObra = exibirObra();
     $('#lista-ordens').innerHTML = ordens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhuma ordem cadastrada.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr><th>Número</th><th>Fornecedor</th><th>Descrição</th><th>Valor</th><th>Status</th><th>Anexo</th><th class="text-end">Ações</th></tr></thead>
+             <thead><tr><th>Número</th>${mostrarObra ? '<th>Obra</th>' : ''}<th>Fornecedor</th><th>Descrição</th><th>Valor</th><th>Status</th><th>Anexo</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${ordens.map((o) => `
                <tr>
                  <td><strong>${esc(o.numero)}</strong></td>
+                 ${mostrarObra ? `<td>${esc(obraDoRegistro(o))}</td>` : ''}
                  <td>${esc(o.fornecedor.nome)}</td>
                  <td>${fmt(o.valorTotal)}</td>
                  <td><span class="badge text-bg-${
@@ -2032,6 +2257,7 @@ async function carregarPrestacoes() {
     }
     const { itens, total } = await apiPagina(
         `/prestacoes?obraId=${estado.obraId}&pagina=${estado.paginas.prestacoes}&tamanho=20`);
+    const mostrarObra = exibirObra();
     $('#lista-prestacoes').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhuma prestação.</p>'
         : itens.map((p) => `
@@ -2042,6 +2268,7 @@ async function carregarPrestacoes() {
                     <span class="badge text-bg-${p.status === 'ABERTA' ? 'primary' : 'secondary'}">${p.status}</span>
                 </div>
                 <small>${dataBr(p.dataAbertura)} — recebido ${fmt(p.valorRecebido)}</small>
+                ${mostrarObra ? `<br><small>Obra: ${esc(obraDoRegistro(p))}</small>` : ''}
             </button>`).join('');
     renderPaginacao('#paginacao-prestacoes', 'prestacoes', total);
 
@@ -2077,6 +2304,7 @@ async function mostrarPrestacao(id) {
             <div>
                 <h3 class="h5 mb-0">${esc(detalhe.titulo)}</h3>
                 <span class="text-muted small">Aberta em ${dataBr(detalhe.dataAbertura)} — ${detalhe.status}</span>
+                ${exibirObra() ? `<br><span class="text-muted small">Obra: ${esc(obraDoRegistro(detalhe))}</span>` : ''}
             </div>
             <div class="text-nowrap">
                 <button class="btn btn-sm btn-outline-dark" id="btn-pdf-prestacao">
@@ -2588,13 +2816,15 @@ async function carregarFerramentas() {
         return;
     }
     const ferramentas = await api(`/obras/${estado.obraId}/ferramentas`);
+    const mostrarObra = exibirObra();
     $('#lista-ferramentas').innerHTML = ferramentas.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhuma ferramenta cadastrada.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr><th>Ferramenta</th><th>Quantidade</th><th>Unidade</th><th>Observação</th><th class="text-end">Ações</th></tr></thead>
+             <thead><tr><th>Ferramenta</th>${mostrarObra ? '<th>Obra</th>' : ''}<th>Quantidade</th><th>Unidade</th><th>Observação</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${ferramentas.map((f) => `
                <tr>
                  <td>${esc(f.nome)}</td>
+                 ${mostrarObra ? `<td>${esc(nomeObra(estado.obraId))}</td>` : ''}
                  <td>${f.quantidadeNaObra}</td>
                  <td>${esc(f.unidade || 'UN')}</td>
                  <td>${esc(f.observacao || '—')}</td>
@@ -2760,6 +2990,7 @@ async function carregarLocacoes() {
         return;
     }
     const locacoes = await api(`/obras/${estado.obraId}/locacoes`);
+    const mostrarObra = exibirObra();
     $('#locacoes-contagem').textContent = `${locacoes.length} registro(s)`;
     if (locacoes.length === 0) {
         $('#lista-locacoes').innerHTML =
@@ -2769,7 +3000,7 @@ async function carregarLocacoes() {
     $('#lista-locacoes').innerHTML = `
         <table class="table table-sm table-hover align-middle">
           <thead><tr>
-            <th>Fornecedor</th><th>Equipamento</th><th>Quantidade</th>
+            ${mostrarObra ? '<th>Obra</th>' : ''}<th>Fornecedor</th><th>Equipamento</th><th>Quantidade</th>
             <th>Valor</th><th>Recorrência</th><th>Início</th><th>Vencimento</th>
             <th>Status</th>
             <th class="text-end">Ações</th>
@@ -2788,6 +3019,7 @@ async function carregarLocacoes() {
                    </select>`;
             return `
               <tr>
+                ${mostrarObra ? `<td>${esc(nomeObra(estado.obraId))}</td>` : ''}
                 <td>${esc(l.fornecedorNome)}</td>
                 <td>${esc(l.descricao)}</td>
                 <td>${Number(l.quantidade).toLocaleString('pt-BR')} ${esc(l.unidade || 'UN')}</td>
@@ -2882,10 +3114,15 @@ $('#lista-locacoes')?.addEventListener('click', async (evento) => {
 /* ------------------------------------------------------------ cadastros -- */
 
 async function carregarObras() {
-    const { itens, total } = await apiPagina(
-        `/obras?todos=true&pagina=${estado.paginas.obras}&tamanho=20`);
+    const parametros = new URLSearchParams({
+        todos: 'true',
+        pagina: String(estado.paginas.obras),
+        tamanho: '20'
+    });
+    if (estado.obraId) parametros.set('obraId', String(estado.obraId));
+    const { itens, total } = await apiPagina(`/obras?${parametros}`);
     $('#lista-obras').innerHTML = itens.length === 0
-        ? '<p class="tabela-vazia mb-0">Nenhuma obra.</p>'
+        ? '<p class="tabela-vazia mb-0">Nenhuma obra selecionada.</p>'
         : `<table class="table table-sm align-middle">
              <thead><tr><th>Nome</th><th>Endereço</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${itens.map((o) => `
@@ -2894,16 +3131,16 @@ async function carregarObras() {
                  <td>${esc(o.endereco || '—')}</td>
                  <td><span class="badge ${o.status === 'ATIVA' ? 'text-bg-success' : 'text-bg-secondary'}">${o.status === 'ATIVA' ? 'Ativa' : 'Inativa'}</span></td>
                  <td class="text-end text-nowrap">
-                   ${podeAdministrar()
+                   ${podeGerenciar('OBRAS')
                     ? `<button class="btn btn-sm btn-outline-secondary me-1" data-editar-obra="${o.id}">
                        <i class="bi bi-pencil-square me-1"></i>Editar</button>` : ''}
-                   ${podeAdministrar() && o.status === 'ATIVA'
+                   ${podeGerenciar('OBRAS') && o.status === 'ATIVA'
                     ? `<button class="btn btn-sm btn-outline-warning me-1" data-inativar-obra="${o.id}">
                        <i class="bi bi-pause-circle me-1"></i>Inativar</button>` : ''}
-                   ${podeAdministrar() && o.status !== 'ATIVA'
+                   ${podeGerenciar('OBRAS') && o.status !== 'ATIVA'
                     ? `<button class="btn btn-sm btn-outline-success me-1" data-reativar-obra="${o.id}">
                        <i class="bi bi-play-circle me-1"></i>Reativar</button>` : ''}
-                   ${podeAdministrar()
+                   ${podeGerenciar('OBRAS')
                     ? `<button class="btn btn-sm btn-outline-danger" data-excluir-obra="${o.id}">
                        <i class="bi bi-trash me-1"></i>Excluir</button>` : ''}
                  </td>
@@ -3000,16 +3237,22 @@ $('#lista-obras')?.addEventListener('click', async (evento) => {
 });
 
 async function carregarFornecedores() {
-    const { itens, total } = await apiPagina(
-        `/fornecedores?todos=true&pagina=${estado.paginas.fornecedores}&tamanho=20`);
-    const colunas = podeVerPix() ? 9 : 7;
+    const parametros = new URLSearchParams({
+        todos: 'true',
+        pagina: String(estado.paginas.fornecedores),
+        tamanho: '20'
+    });
+    if (estado.obraId) parametros.set('obraId', String(estado.obraId));
+    const { itens, total } = await apiPagina(`/fornecedores?${parametros}`);
+    const mostrarObra = exibirObra();
     $('#lista-fornecedores').innerHTML = itens.length === 0
-        ? '<p class="tabela-vazia mb-0">Nenhum fornecedor.</p>'
+        ? '<p class="tabela-vazia mb-0">Nenhum fornecedor para esta obra.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr><th>ID</th><th>Nome</th><th>CNPJ/CPF</th><th>Contato</th><th>Telefone</th><th>E-mail</th>${podeVerPix() ? '<th>Tipo PIX</th><th>Chave PIX</th>' : ''}<th>Status</th><th class="text-end">Ações</th></tr></thead>
+             <thead><tr><th>ID</th>${mostrarObra ? '<th>Obra</th>' : ''}<th>Nome</th><th>CNPJ/CPF</th><th>Contato</th><th>Telefone</th><th>E-mail</th>${podeVerPix() ? '<th>Tipo PIX</th><th>Chave PIX</th>' : ''}<th>Status</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${itens.map((f) => `
                <tr>
                  <td>${f.id}</td>
+                 ${mostrarObra ? `<td>${esc(nomesObras(f.obras))}</td>` : ''}
                  <td>${esc(f.nome)}</td>
                  <td>${esc(documentoComMascara(f.tipoDocumento, f.documento))}</td>
                  <td>${esc(f.contato || '—')}</td>
@@ -3018,15 +3261,15 @@ async function carregarFornecedores() {
                  ${podeVerPix() ? `<td>${esc(rotuloTipoPix(f.tipoChavePix))}</td><td>${esc(f.chavePix || '—')}</td>` : ''}
                  <td>${f.status}</td>
                  <td class="text-end text-nowrap">
-                   ${podeAdministrar() ? `<button class="btn btn-sm btn-outline-secondary me-1" data-editar-fornecedor="${f.id}">
+                   ${podeGerenciar('FORNECEDORES') ? `<button class="btn btn-sm btn-outline-secondary me-1" data-editar-fornecedor="${f.id}">
                      <i class="bi bi-pencil-square me-1"></i>Editar</button>` : ''}
-                   ${podeAdministrar() && f.status === 'ATIVO'
+                   ${podeGerenciar('FORNECEDORES') && f.status === 'ATIVO'
                     ? `<button class="btn btn-sm btn-outline-warning me-1" data-inativar-fornecedor="${f.id}">
                        <i class="bi bi-pause-circle me-1"></i>Inativar</button>` : ''}
-                   ${podeAdministrar() && f.status !== 'ATIVO'
+                   ${podeGerenciar('FORNECEDORES') && f.status !== 'ATIVO'
                     ? `<button class="btn btn-sm btn-outline-success me-1" data-reativar-fornecedor="${f.id}">
                        <i class="bi bi-play-circle me-1"></i>Reativar</button>` : ''}
-                   ${podeAdministrar()
+                   ${podeGerenciar('FORNECEDORES')
                     ? `<button class="btn btn-sm btn-outline-danger" data-excluir-fornecedor="${f.id}">
                        <i class="bi bi-trash me-1"></i>Excluir</button>` : ''}
                  </td>
@@ -3045,6 +3288,9 @@ function editarFornecedor(f) {
     $('#forn-email').value = f.email || '';
     $('#forn-tipo-pix').value = f.tipoChavePix || '';
     $('#forn-pix').value = f.chavePix || '';
+    Array.from($('#forn-obra').options).forEach((opcao) => {
+        opcao.selected = (f.obras || []).includes(Number(opcao.value));
+    });
     $('#titulo-form-fornecedor').innerHTML = '<i class="bi bi-pencil-square me-1"></i>Editar fornecedor';
     $('#btn-fornecedor').innerHTML = '<i class="bi bi-check2 me-1"></i>Salvar alterações';
     $('#form-fornecedor').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -3059,6 +3305,9 @@ function limparFormFornecedor() {
     $('#forn-email').value = '';
     $('#forn-tipo-pix').value = '';
     $('#forn-pix').value = '';
+    Array.from($('#forn-obra').options).forEach((opcao) => {
+        opcao.selected = estado.obraId !== null && Number(opcao.value) === Number(estado.obraId);
+    });
     $('#titulo-form-fornecedor').textContent = 'Novo fornecedor';
     $('#btn-fornecedor').innerHTML = '<i class="bi bi-check2-circle me-1"></i>Cadastrar fornecedor';
 }
@@ -3067,6 +3316,12 @@ $('#form-fornecedor')?.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     try {
         const editando = estado.editando.fornecedor;
+        const obras = Array.from($('#forn-obra').selectedOptions)
+            .map((opcao) => Number(opcao.value));
+        if (obras.length === 0) {
+            notificar('Selecione ao menos uma obra para o fornecedor.', 'warning');
+            return;
+        }
         const corpo = {
             nome: $('#forn-nome').value.trim(),
             tipoDocumento: $('#forn-tipo').value,
@@ -3075,7 +3330,8 @@ $('#form-fornecedor')?.addEventListener('submit', async (evento) => {
             telefone: $('#forn-telefone').value.trim() || null,
             email: $('#forn-email').value.trim() || null,
             tipoChavePix: $('#forn-tipo-pix').value || null,
-            chavePix: $('#forn-pix').value.trim() || null
+            chavePix: $('#forn-pix').value.trim() || null,
+            obras
         };
         await api(editando ? `/fornecedores/${editando}` : '/fornecedores', {
             method: editando ? 'PUT' : 'POST',
@@ -3130,19 +3386,22 @@ $('#lista-fornecedores')?.addEventListener('click', async (evento) => {
 
 async function carregarFuncionarios() {
     if (!estado.obraId) {
-        $('#lista-funcionarios').innerHTML =
-            '<p class="tabela-vazia mb-0">Cadastre uma obra e selecione-a para ver os funcionários.</p>';
+        $('#lista-funcionarios').innerHTML = podeGerenciar('OBRAS')
+            ? '<p class="tabela-vazia mb-0">Cadastre uma obra e selecione-a para ver os funcionários.</p>'
+            : '<p class="tabela-vazia mb-0">Nenhuma obra liberada para este usuário. Peça ao administrador para liberar uma obra.</p>';
         return;
     }
     const { itens, total } = await apiPagina(
         `/obras/${estado.obraId}/funcionarios?ativos=false&pagina=${estado.paginas.funcionarios}&tamanho=20`);
+    const mostrarObra = exibirObra();
     $('#lista-funcionarios').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhum funcionário.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr><th>ID</th><th>Nome</th><th>CPF</th><th>Função</th><th>Telefone</th><th>Diária</th>${podeVerPix() ? '<th>Tipo PIX</th><th>Chave PIX</th>' : ''}<th>Status</th><th class="text-end">Ações</th></tr></thead>
+             <thead><tr><th>ID</th>${mostrarObra ? '<th>Obra</th>' : ''}<th>Nome</th><th>CPF</th><th>Função</th><th>Telefone</th><th>Diária</th>${podeVerPix() ? '<th>Tipo PIX</th><th>Chave PIX</th>' : ''}<th>Status</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${itens.map((f) => `
                <tr>
                  <td>${f.id}</td>
+                 ${mostrarObra ? `<td>${esc(obraDoRegistro(f))}</td>` : ''}
                  <td>${esc(f.nome)}</td>
                  <td>${esc(mascaraCpf(f.cpf))}</td>
                  <td>${esc(f.funcao || '—')}</td>
@@ -3151,15 +3410,15 @@ async function carregarFuncionarios() {
                  ${podeVerPix() ? `<td>${esc(rotuloTipoPix(f.tipoChavePix))}</td><td>${esc(f.chavePix || '—')}</td>` : ''}
                  <td>${f.status}</td>
                  <td class="text-end text-nowrap">
-                   ${podeAdministrar() ? `<button class="btn btn-sm btn-outline-secondary me-1" data-editar-funcionario="${f.id}">
+                   ${podeGerenciar('FUNCIONARIOS') ? `<button class="btn btn-sm btn-outline-secondary me-1" data-editar-funcionario="${f.id}">
                      <i class="bi bi-pencil-square me-1"></i>Editar</button>` : ''}
-                   ${podeAdministrar() && f.status === 'ATIVO'
+                   ${podeGerenciar('FUNCIONARIOS') && f.status === 'ATIVO'
                     ? `<button class="btn btn-sm btn-outline-warning me-1" data-inativar-funcionario="${f.id}">
                        <i class="bi bi-pause-circle me-1"></i>Inativar</button>` : ''}
-                   ${podeAdministrar() && f.status !== 'ATIVO'
+                   ${podeGerenciar('FUNCIONARIOS') && f.status !== 'ATIVO'
                     ? `<button class="btn btn-sm btn-outline-success me-1" data-reativar-funcionario="${f.id}">
                        <i class="bi bi-play-circle me-1"></i>Reativar</button>` : ''}
-                   ${podeAdministrar()
+                   ${podeGerenciar('FUNCIONARIOS')
                     ? `<button class="btn btn-sm btn-outline-danger" data-excluir-funcionario="${f.id}">
                        <i class="bi bi-trash me-1"></i>Excluir</button>` : ''}
                  </td>
@@ -3270,20 +3529,59 @@ function nomesObras(ids) {
         .filter(Boolean).join(', ') || '—';
 }
 
+function renderPermissoes(container, marcadas = []) {
+    const alvo = typeof container === 'string' ? $(container) : container;
+    if (!alvo) return;
+    alvo.innerHTML = PERMISSOES.map(([chave, rotulo]) => `
+        <div class="col-md-4">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="permissao"
+                       id="perm-${alvo.id}-${chave}" value="${chave}"
+                       ${marcadas.includes(chave) ? 'checked' : ''}>
+                <label class="form-check-label small" for="perm-${alvo.id}-${chave}">
+                    ${esc(rotulo)}
+                </label>
+            </div>
+        </div>`).join('');
+}
+
+function permissoesSelecionadas(container) {
+    return $$(`${container} input[name="permissao"]:checked`).map((input) => input.value);
+}
+
+function aplicarModoAdmin(adminId, permissoesId) {
+    const admin = !!$(adminId)?.checked;
+    $$(`${permissoesId} input[name="permissao"]`).forEach((input) => {
+        input.disabled = admin;
+        if (admin) input.checked = true;
+    });
+}
+
 async function carregarUsuarios() {
-    const { itens, total } = await apiPagina(
-        `/usuarios?pagina=${estado.paginas.usuarios}&tamanho=20`);
+    if ($('#user-permissoes') && !$('#user-permissoes').children.length) {
+        renderPermissoes('#user-permissoes');
+    }
+    const parametros = new URLSearchParams({
+        pagina: String(estado.paginas.usuarios),
+        tamanho: '20'
+    });
+    if (estado.obraId) parametros.set('obraId', String(estado.obraId));
+    const { itens, total } = await apiPagina(`/usuarios?${parametros}`);
     estado.usuarios = itens;
     $('#lista-usuarios').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhum usuário.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr><th>ID</th><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Obras</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+             <thead><tr><th>ID</th><th>Nome</th><th>E-mail</th><th>Acesso / permissões</th><th>Obras</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${itens.map((u) => `
                <tr>
                  <td>${u.id}</td>
                  <td>${esc(u.nome)}</td>
                  <td>${esc(u.email)}</td>
-                 <td>${u.perfil}</td>
+                 <td>${u.perfil === 'ADMIN'
+                    ? '<span class="badge text-bg-dark">Administrador</span>'
+                    : (u.permissoes && u.permissoes.length
+                        ? u.permissoes.map((p) => `<span class="badge text-bg-light border me-1">${esc(rotuloPermissao(p))}</span>`).join('')
+                        : '<span class="text-muted small">Sem acesso</span>')}</td>
                  <td>${esc(nomesObras(u.obras))}</td>
                  <td>${u.status}${u.deveTrocarSenha ? ' <span class="badge text-bg-warning">troca de senha</span>' : ''}</td>
                  <td class="text-end text-nowrap">
@@ -3306,17 +3604,32 @@ async function carregarUsuarios() {
     renderPaginacao('#paginacao-usuarios', 'usuarios', total);
 }
 
+$('#user-admin')?.addEventListener('change', () => {
+    aplicarModoAdmin('#user-admin', '#user-permissoes');
+});
+
+$('#edit-user-admin')?.addEventListener('change', () => {
+    aplicarModoAdmin('#edit-user-admin', '#edit-user-permissoes');
+});
+
 $('#form-usuario')?.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     try {
+        const admin = $('#user-admin').checked;
+        const permissoes = admin ? [] : permissoesSelecionadas('#user-permissoes');
+        if (!admin && permissoes.length === 0
+                && !confirm('Este usuário ficará sem nenhuma tela liberada. Continuar?')) {
+            return;
+        }
         const obras = Array.from($('#user-obra').selectedOptions).map((o) => Number(o.value));
         const senha = await api('/usuarios', {
             method: 'POST',
             body: JSON.stringify({
                 nome: $('#user-nome').value.trim(),
                 email: $('#user-email').value.trim(),
-                perfil: $('#user-perfil').value,
-                obras
+                perfil: admin ? 'ADMIN' : 'USUARIO',
+                obras,
+                permissoes
             })
         });
         const aviso = $('#senha-temporaria');
@@ -3324,6 +3637,8 @@ $('#form-usuario')?.addEventListener('submit', async (evento) => {
         aviso.classList.remove('d-none');
         $('#user-nome').value = '';
         $('#user-email').value = '';
+        $('#user-admin').checked = false;
+        renderPermissoes('#user-permissoes');
         notificar('Usuário criado.');
         await carregarUsuarios();
     } catch (e) {
@@ -3335,7 +3650,10 @@ function abrirEditarUsuario(usuario) {
     $('#edit-user-id').value = usuario.id;
     $('#edit-user-nome').value = usuario.nome;
     $('#edit-user-email').value = usuario.email;
-    $('#edit-user-perfil').value = usuario.perfil;
+    const admin = usuario.perfil === 'ADMIN';
+    $('#edit-user-admin').checked = admin;
+    renderPermissoes('#edit-user-permissoes', admin ? [] : (usuario.permissoes || []));
+    aplicarModoAdmin('#edit-user-admin', '#edit-user-permissoes');
     Array.from($('#edit-user-obra').options).forEach((opcao) => {
         opcao.selected = (usuario.obras || []).includes(Number(opcao.value));
     });
@@ -3349,14 +3667,21 @@ $('#form-editar-usuario')?.addEventListener('submit', async (evento) => {
     caixa.classList.add('d-none');
     try {
         const id = Number($('#edit-user-id').value);
+        const admin = $('#edit-user-admin').checked;
+        const permissoes = admin ? [] : permissoesSelecionadas('#edit-user-permissoes');
+        if (!admin && permissoes.length === 0
+                && !confirm('Este usuário ficará sem nenhuma tela liberada. Continuar?')) {
+            return;
+        }
         const obras = Array.from($('#edit-user-obra').selectedOptions).map((o) => Number(o.value));
         await api(`/usuarios/${id}`, {
             method: 'PUT',
             body: JSON.stringify({
                 nome: $('#edit-user-nome').value.trim(),
                 email: $('#edit-user-email').value.trim(),
-                perfil: $('#edit-user-perfil').value,
-                obras
+                perfil: admin ? 'ADMIN' : 'USUARIO',
+                obras,
+                permissoes
             })
         });
         bootstrap.Modal.getOrCreateInstance($('#modal-usuario')).hide();
@@ -3416,6 +3741,65 @@ $('#lista-usuarios')?.addEventListener('click', async (evento) => {
     }
 });
 
+/* --------------------------------------------------------- configurações -- */
+
+const carimbo = () => {
+    const agora = new Date();
+    const dois = (numero) => String(numero).padStart(2, '0');
+    return `${agora.getFullYear()}${dois(agora.getMonth() + 1)}${dois(agora.getDate())}`
+        + `-${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}`;
+};
+
+const totalRegistros = (registros) => Object.values(registros || {})
+    .reduce((soma, valor) => soma + Number(valor || 0), 0);
+
+async function carregarConfiguracoes() {
+    // As ações da página geram o download diretamente; nada a carregar ao abrir.
+}
+
+$('#btn-config-backup')?.addEventListener('click', () => {
+    baixarArquivo('/configuracao/exportar', `sgo-backup-${carimbo()}.zip`,
+        'Backup baixado.');
+});
+
+$('#btn-exportar-zip')?.addEventListener('click', () => {
+    baixarArquivo('/configuracao/exportar', `sgo-backup-${carimbo()}.zip`,
+        'Exportação completa gerada.');
+});
+
+$('#btn-exportar-json')?.addEventListener('click', () => {
+    baixarArquivo('/configuracao/exportar.json', `sgo-dados-${carimbo()}.json`,
+        'Exportação dos dados gerada.');
+});
+
+$('#form-importar')?.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const entrada = $('#importar-arquivo');
+    if (!entrada.files.length) {
+        notificar('Selecione o arquivo de backup.', 'warning');
+        return;
+    }
+    const arquivo = entrada.files[0];
+    const confirmado = confirm(`Importar "${arquivo.name}"?\n\n`
+        + 'TODOS os dados atuais serão apagados e substituídos pelo conteúdo do arquivo.\n'
+        + 'Todos os usuários serão desconectados. Esta ação não pode ser desfeita.');
+    if (!confirmado) return;
+
+    const dados = new FormData();
+    dados.append('arquivo', arquivo);
+    const botao = $('#btn-importar');
+    botao.disabled = true;
+    try {
+        const resultado = await api('/configuracao/importar', { method: 'POST', body: dados });
+        alert(`Importação concluída.\n\n${totalRegistros(resultado.registros)} registros e `
+            + `${resultado.arquivos} arquivos restaurados.\nEntre novamente com o usuário restaurado.`);
+        window.location.href = 'index.html';
+    } catch (e) {
+        erro(e);
+        botao.disabled = false;
+    }
+});
+
 /* ---------------------------------------------------------------- início - */
 
 (async function boot() {
@@ -3423,7 +3807,7 @@ $('#lista-usuarios')?.addEventListener('click', async (evento) => {
     try {
         estado.usuario = await api('/auth/eu');
         if (naLogin) {
-            window.location.href = 'painel.html';
+            window.location.href = paginaInicial(estado.usuario);
             return;
         }
         await iniciar();

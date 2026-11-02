@@ -1,5 +1,10 @@
 package br.ueg.sgo.model;
 
 public enum Perfil {
-    ADMIN, GESTOR, FINANCEIRO, ALMOXARIFADO
+    /** Acesso total e administração de usuários/configurações. */
+    ADMIN,
+    /** Usuário com permissões de tela escolhidas individualmente. */
+    USUARIO,
+    /** Perfis antigos, mantidos para compatibilidade com dados existentes. */
+    GESTOR, FINANCEIRO, ALMOXARIFADO
 }

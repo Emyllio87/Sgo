@@ -6,6 +6,7 @@ import br.ueg.sgo.config.Sessao;
 import br.ueg.sgo.model.Gasto;
 import br.ueg.sgo.model.CategoriaGasto;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.repository.GastoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +32,7 @@ public class GastoService {
     @Transactional(readOnly = true)
     public ListaGastos listar(Sessao sessao, Long obraId, CategoriaGasto categoria,
                               LocalDate inicio, LocalDate fim) {
-        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.GESTOR);
+        acesso.exigirAcao(sessao, Permissao.GASTOS, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.GESTOR);
         if (obraId != null) {
             acesso.exigirObra(sessao, obraId);
         }

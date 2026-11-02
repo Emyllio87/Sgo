@@ -7,6 +7,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 @Entity
 @Table(name = "fornecedor")
 @Getter
@@ -20,6 +23,12 @@ public class Fornecedor {
 
     @Column(nullable = false, length = 160)
     private String nome;
+
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(name = "fornecedor_obra",
+            joinColumns = @JoinColumn(name = "fornecedor_id"),
+            inverseJoinColumns = @JoinColumn(name = "obra_id"))
+    private Set<Obra> obras = new LinkedHashSet<>();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "tipo_documento", nullable = false, length = 4)

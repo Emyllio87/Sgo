@@ -9,6 +9,7 @@ import br.ueg.sgo.model.Ferramenta;
 import br.ueg.sgo.model.FerramentaObra;
 import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.repository.FerramentaObraRepository;
 import br.ueg.sgo.repository.FerramentaRepository;
 import br.ueg.sgo.repository.ObraRepository;
@@ -42,7 +43,7 @@ public class FerramentaService {
 
     @Transactional
     public Ferramenta cadastrar(Sessao sessao, String nome, String unidade, String observacao) {
-        acesso.exigirPerfil(sessao, Perfil.ALMOXARIFADO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.FERRAMENTAS, Perfil.ALMOXARIFADO, Perfil.ADMIN);
 
         if (nome == null || nome.isBlank()) {
             throw new RegraNegocioException("nome da ferramenta é obrigatório");
@@ -57,7 +58,7 @@ public class FerramentaService {
     @Transactional
     public Ferramenta atualizar(Sessao sessao, Long ferramentaId, String nome,
                                 String unidade, String observacao) {
-        acesso.exigirPerfil(sessao, Perfil.ALMOXARIFADO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.FERRAMENTAS, Perfil.ALMOXARIFADO, Perfil.ADMIN);
 
         if (nome == null || nome.isBlank()) {
             throw new RegraNegocioException("nome da ferramenta é obrigatório");
@@ -77,7 +78,7 @@ public class FerramentaService {
 
     @Transactional
     public void excluir(Sessao sessao, Long ferramentaId) {
-        acesso.exigirPerfil(sessao, Perfil.ALMOXARIFADO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.FERRAMENTAS, Perfil.ALMOXARIFADO, Perfil.ADMIN);
 
         Ferramenta ferramenta = ferramentas.findById(ferramentaId)
                 .orElseThrow(() -> new NaoEncontradoException("ferramenta não encontrada"));
@@ -87,7 +88,7 @@ public class FerramentaService {
 
     @Transactional
     public FerramentaObra ajustar(Sessao sessao, Long ferramentaId, Long obraId, int quantidade) {
-        acesso.exigirPerfil(sessao, Perfil.ALMOXARIFADO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.FERRAMENTAS, Perfil.ALMOXARIFADO, Perfil.ADMIN);
         acesso.exigirObra(sessao, obraId);
 
         if (quantidade < 0) {

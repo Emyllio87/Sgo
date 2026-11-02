@@ -15,6 +15,7 @@ import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.OrigemGasto;
 import br.ueg.sgo.model.Pagamento;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.model.StatusDiaria;
 import br.ueg.sgo.model.StatusPagamento;
 import br.ueg.sgo.model.StatusUsuario;
@@ -73,7 +74,7 @@ public class DiariaService {
     @Transactional
     public ResultadoLancamento lancar(Sessao sessao, Long funcionarioId, LocalDate data,
                                       BigDecimal valor, BigDecimal adicional, String observacao) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.DIARIAS, Perfil.GESTOR, Perfil.ADMIN);
 
         Funcionario funcionario = funcionarios.findById(funcionarioId)
                 .orElseThrow(() -> new NaoEncontradoException("funcionário não encontrado"));
@@ -94,7 +95,7 @@ public class DiariaService {
     public ResultadoLancamentoTodos lancarParaTodos(Sessao sessao, Long obraId, LocalDate data,
                                                     BigDecimal valor, BigDecimal adicional,
                                                     String observacao) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.DIARIAS, Perfil.GESTOR, Perfil.ADMIN);
         Long alvo = obraId != null ? obraId : sessao.obraAtual();
         if (alvo == null) {
             throw new RegraNegocioException("obra é obrigatória");
@@ -177,7 +178,7 @@ public class DiariaService {
 
     @Transactional
     public Pagamento fechar(Sessao sessao, Long funcionarioId, LocalDate inicio, LocalDate fim) {
-        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.DIARIAS, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Funcionario funcionario = funcionarios.findById(funcionarioId)
                 .orElseThrow(() -> new NaoEncontradoException("funcionário não encontrado"));
@@ -197,7 +198,7 @@ public class DiariaService {
 
     @Transactional
     public List<Pagamento> fecharTodos(Sessao sessao, Long obraId, LocalDate inicio, LocalDate fim) {
-        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.DIARIAS, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Long alvo = obraId != null ? obraId : sessao.obraAtual();
         if (alvo == null) {

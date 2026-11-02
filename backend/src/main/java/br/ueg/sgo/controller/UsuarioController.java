@@ -5,6 +5,7 @@ import br.ueg.sgo.service.Pagina;
 import br.ueg.sgo.service.Paginacao;
 import br.ueg.sgo.model.Perfil;
 import br.ueg.sgo.service.AcessoService;
+import br.ueg.sgo.model.Permissao;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,16 +22,18 @@ public class UsuarioController {
         this.acesso = acesso;
     }
 
-    public record UsuarioRequest(String nome, String email, Perfil perfil, Set<Long> obras) {
+    public record UsuarioRequest(String nome, String email, Perfil perfil, Set<Long> obras,
+                                 Set<Permissao> permissoes) {
     }
 
     @GetMapping
     public List<AcessoService.UsuarioView> usuarios(Sessao sessao,
+                                                     @RequestParam(required = false) Long obraId,
                                                      @RequestParam(required = false) Integer pagina,
                                                      @RequestParam(required = false) Integer tamanho,
                                                      HttpServletResponse response) {
         Pagina<AcessoService.UsuarioView> resultado = Paginacao.paginar(
-                acesso.listar(sessao), pagina, tamanho);
+                acesso.listar(sessao, obraId), pagina, tamanho);
         Paginacao.cabecalhos(response, resultado);
         return resultado.itens();
     }
@@ -38,13 +41,15 @@ public class UsuarioController {
     @PostMapping
     public String criarUsuario(Sessao sessao,
                                @RequestBody UsuarioRequest req) {
-        return acesso.criarUsuario(sessao, req.nome(), req.email(), req.perfil(), req.obras());
+        return acesso.criarUsuario(sessao, req.nome(), req.email(), req.perfil(), req.obras(),
+                req.permissoes());
     }
 
     @PutMapping("/{id}")
     public AcessoService.UsuarioView atualizarUsuario(Sessao sessao, @PathVariable Long id,
                                                       @RequestBody UsuarioRequest req) {
-        return acesso.atualizarUsuario(sessao, id, req.nome(), req.email(), req.perfil(), req.obras());
+        return acesso.atualizarUsuario(sessao, id, req.nome(), req.email(), req.perfil(), req.obras(),
+                req.permissoes());
     }
 
     @PostMapping("/{id}/redefinir-senha")

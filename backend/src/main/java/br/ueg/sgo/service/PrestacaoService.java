@@ -33,6 +33,7 @@ import br.ueg.sgo.model.OrigemPagamento;
 import br.ueg.sgo.model.StatusPagamento;
 import br.ueg.sgo.model.TipoPagamento;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.model.StatusDiaria;
 import br.ueg.sgo.model.StatusOrdem;
 import br.ueg.sgo.model.StatusUsuario;
@@ -80,7 +81,7 @@ public class PrestacaoService {
 
     @Transactional
     public Prestacao abrir(Sessao sessao, Long obraId, String titulo, LocalDate dataAbertura, BigDecimal valorRecebido) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
         acesso.exigirObra(sessao, obraId);
 
         if (titulo == null || titulo.isBlank()) {
@@ -115,7 +116,7 @@ public class PrestacaoService {
     @Transactional
     public Prestacao atualizar(Sessao sessao, Long prestacaoId, String titulo,
                                LocalDate dataAbertura, BigDecimal valorRecebido) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Prestacao prestacao = prestacoes.findById(prestacaoId)
                 .orElseThrow(() -> new NaoEncontradoException("prestação não encontrada"));
@@ -168,7 +169,7 @@ public class PrestacaoService {
     public PrestacaoLancamento lancar(Sessao sessao, Long prestacaoId, String descricao, LocalDate data,
                                       BigDecimal valor, CategoriaDespesa categoria, String categoriaNome,
                                       String anexoCaminho, Long prestacaoAlimentacaoId) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Prestacao prestacao = prestacoes.findById(prestacaoId)
                 .orElseThrow(() -> new NaoEncontradoException("prestação não encontrada"));
@@ -232,7 +233,7 @@ public class PrestacaoService {
     public PrestacaoLancamento atualizarLancamento(Sessao sessao, Long prestacaoId, int numero,
                                                    String descricao, LocalDate data, BigDecimal valor,
                                                    CategoriaDespesa categoria, String categoriaNome) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Prestacao prestacao = prestacoes.findById(prestacaoId)
                 .orElseThrow(() -> new NaoEncontradoException("prestação não encontrada"));
@@ -282,7 +283,7 @@ public class PrestacaoService {
 
     @Transactional
     public void excluir(Sessao sessao, Long prestacaoId, int numero) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Prestacao prestacao = prestacoes.findById(prestacaoId)
                 .orElseThrow(() -> new NaoEncontradoException("prestação não encontrada"));
@@ -367,7 +368,7 @@ public class PrestacaoService {
     @Transactional
     public PrestacaoLancamento anexar(Sessao sessao, Long prestacaoId, int numero, String caminho,
                                       String tipo, Long tamanho) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Prestacao prestacao = prestacoes.findById(prestacaoId)
                 .orElseThrow(() -> new NaoEncontradoException("prestação não encontrada"));
@@ -389,7 +390,7 @@ public class PrestacaoService {
 
     @Transactional
     public Resumo fechar(Sessao sessao, Long prestacaoId) {
-        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Prestacao prestacao = prestacoes.findById(prestacaoId)
                 .orElseThrow(() -> new NaoEncontradoException("prestação não encontrada"));
@@ -421,7 +422,7 @@ public class PrestacaoService {
 
     @Transactional
     public Prestacao reabrir(Sessao sessao, Long prestacaoId) {
-        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Prestacao prestacao = prestacoes.findById(prestacaoId)
                 .orElseThrow(() -> new NaoEncontradoException("prestação não encontrada"));

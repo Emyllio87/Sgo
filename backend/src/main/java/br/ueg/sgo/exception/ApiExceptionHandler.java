@@ -109,7 +109,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> arquivoGrande(MaxUploadSizeExceededException e) {
-        return corpo(HttpStatus.PAYLOAD_TOO_LARGE, "o anexo deve ter no máximo 5 MB");
+        return corpo(HttpStatus.PAYLOAD_TOO_LARGE, "o arquivo enviado excede o limite permitido");
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)

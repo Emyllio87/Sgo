@@ -12,6 +12,7 @@ import br.ueg.sgo.model.StatusUsuario;
 import br.ueg.sgo.service.DocumentoValidator;
 import br.ueg.sgo.service.PixValidator;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.service.AcessoService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -56,7 +57,7 @@ public class FuncionarioService {
     public Funcionario criarFuncionario(Sessao sessao, Long obraId, String nome, String cpf,
                                         String funcao, String telefone, BigDecimal valorDiaria,
                                         String tipoChavePix, String chavePix) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.FUNCIONARIOS);
         acesso.exigirObra(sessao, obraId);
 
         if (nome == null || nome.isBlank() || cpf == null || cpf.isBlank()) {
@@ -101,7 +102,7 @@ public class FuncionarioService {
     public Funcionario atualizarFuncionario(Sessao sessao, Long id, String nome, String cpf,
                                             String funcao, String telefone, BigDecimal valorDiaria,
                                             String tipoChavePix, String chavePix) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.FUNCIONARIOS);
         Funcionario funcionario = funcionarios.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("funcionário não encontrado"));
         acesso.exigirObra(sessao, funcionario.getObra().getId());
@@ -135,7 +136,7 @@ public class FuncionarioService {
 
     @Transactional
     public void inativarFuncionario(Sessao sessao, Long id) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.FUNCIONARIOS);
         Funcionario funcionario = funcionarios.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("funcionário não encontrado"));
         auditoria.registrar("FUNCIONARIO", id, "status", funcionario.getStatus(),
@@ -146,7 +147,7 @@ public class FuncionarioService {
 
     @Transactional
     public void reativarFuncionario(Sessao sessao, Long id) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.FUNCIONARIOS);
         Funcionario funcionario = funcionarios.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("funcionário não encontrado"));
         auditoria.registrar("FUNCIONARIO", id, "status", funcionario.getStatus(),
@@ -157,7 +158,7 @@ public class FuncionarioService {
 
     @Transactional
     public void excluirFuncionario(Sessao sessao, Long id) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.FUNCIONARIOS);
         Funcionario funcionario = funcionarios.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("funcionário não encontrado"));
         acesso.exigirObra(sessao, funcionario.getObra().getId());

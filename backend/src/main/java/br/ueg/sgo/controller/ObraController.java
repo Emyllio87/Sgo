@@ -26,10 +26,12 @@ public class ObraController {
     @GetMapping
     public List<Obra> obras(Sessao sessao,
                             @RequestParam(defaultValue = "false") boolean todos,
+                            @RequestParam(required = false) Long obraId,
                             @RequestParam(required = false) Integer pagina,
                             @RequestParam(required = false) Integer tamanho,
                             HttpServletResponse response) {
-        Pagina<Obra> resultado = Paginacao.paginar(obras.listarObras(sessao, todos), pagina, tamanho);
+        Pagina<Obra> resultado = Paginacao.paginar(
+                obras.listarObras(sessao, todos, obraId), pagina, tamanho);
         Paginacao.cabecalhos(response, resultado);
         return resultado.itens();
     }

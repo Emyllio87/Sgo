@@ -12,16 +12,20 @@
         ['obras', 'Obras', 'building'],
         ['fornecedores', 'Fornecedores', 'truck'],
         ['funcionarios', 'Funcionários', 'people'],
-        ['usuarios', 'Usuários', 'person-gear']
+        ['usuarios', 'Usuários', 'person-gear'],
+        ['configuracoes', 'Configurações', 'gear']
     ];
     const atual = document.body.dataset.page || 'painel';
     const link = ([chave, rotulo, icone]) => {
         const ativo = chave === atual ? ' active' : '';
         const atualAttr = chave === atual ? ' aria-current="page"' : '';
-        const admin = chave === 'usuarios' ? ' data-somente-admin' : '';
-        return `<a class="nav-link text-start${ativo}" href="${chave}.html"${admin}${atualAttr}>`
+        const administracao = chave === 'usuarios' || chave === 'configuracoes';
+        const admin = administracao ? ' data-somente-admin' : '';
+        const permissao = administracao ? '' : ` data-permissao="${chave.toUpperCase()}"`;
+        return `<a class="nav-link text-start${ativo}" href="${chave}.html"${admin}${permissao}${atualAttr}>`
             + `<i class="bi bi-${icone}" aria-hidden="true"></i><span>${rotulo}</span></a>`;
     };
+    const linkCadastro = (pagina) => link(pagina).replace('<a ', '<a data-grupo="cadastros" ');
 
     const topo = document.getElementById('layout-topo');
     if (topo) {
@@ -52,8 +56,8 @@
         menu.innerHTML = `
 <nav class="nav flex-column nav-pills gap-1" id="menu" aria-label="Menu principal">
     ${paginas.slice(0, 8).map(link).join('\n    ')}
-    <div class="text-muted small text-uppercase px-2 mt-3 menu-grupo">Cadastros</div>
-    ${paginas.slice(8).map(link).join('\n    ')}
+    <div class="text-muted small text-uppercase px-2 mt-3 menu-grupo" id="menu-grupo-cadastros">Cadastros</div>
+    ${paginas.slice(8).map(linkCadastro).join('\n    ')}
 </nav>`;
     }
 
@@ -118,15 +122,22 @@
                             <input type="email" class="form-control" id="edit-user-email" data-campo="email" required>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label" for="edit-user-perfil">Perfil</label>
-                            <select class="form-select" id="edit-user-perfil">
-                                <option>ADMIN</option><option>GESTOR</option>
-                                <option>FINANCEIRO</option><option>ALMOXARIFADO</option>
-                            </select>
+                            <label class="form-label">Acesso</label>
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" id="edit-user-admin">
+                                <label class="form-check-label" for="edit-user-admin">Administrador</label>
+                            </div>
                         </div>
                         <div class="col-md-8">
                             <label class="form-label" for="edit-user-obra">Obras liberadas</label>
                             <select class="form-select" id="edit-user-obra" multiple size="4"></select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Permissões de acesso</label>
+                            <div class="row g-2" id="edit-user-permissoes"></div>
+                            <div class="form-text">
+                                Administrador tem acesso total. Para os demais, marque as telas permitidas.
+                            </div>
                         </div>
                     </div>
                     <div class="alert alert-danger d-none mt-3 mb-0" id="edit-user-erro"></div>

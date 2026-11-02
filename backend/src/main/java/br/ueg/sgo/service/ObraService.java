@@ -8,6 +8,7 @@ import br.ueg.sgo.repository.UsuarioRepository;
 import br.ueg.sgo.exception.NaoEncontradoException;
 import br.ueg.sgo.exception.RegraNegocioException;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.model.StatusObra;
 import br.ueg.sgo.service.AcessoService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -34,7 +35,7 @@ public class ObraService {
 
     @Transactional
     public Obra criarObra(Sessao sessao, String nome, String endereco) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.OBRAS);
         if (nome == null || nome.isBlank()) {
             throw new RegraNegocioException("nome da obra é obrigatório");
         }
@@ -43,7 +44,7 @@ public class ObraService {
 
     @Transactional
     public Obra atualizarObra(Sessao sessao, Long id, String nome, String endereco) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.OBRAS);
         if (nome == null || nome.isBlank()) {
             throw new RegraNegocioException("nome da obra é obrigatório");
         }
@@ -57,7 +58,7 @@ public class ObraService {
 
     @Transactional
     public void excluirObra(Sessao sessao, Long id) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.OBRAS);
         Obra obra = obras.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("obra não encontrada"));
 
@@ -75,7 +76,7 @@ public class ObraService {
 
     @Transactional
     public void inativarObra(Sessao sessao, Long id) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.OBRAS);
         Obra obra = obras.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("obra não encontrada"));
         auditoria.registrar("OBRA", id, "status", obra.getStatus(),
@@ -86,7 +87,7 @@ public class ObraService {
 
     @Transactional
     public void reativarObra(Sessao sessao, Long id) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.OBRAS);
         Obra obra = obras.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("obra não encontrada"));
         auditoria.registrar("OBRA", id, "status", obra.getStatus(),
@@ -97,14 +98,20 @@ public class ObraService {
 
     @Transactional(readOnly = true)
     public List<Obra> listarObras(Sessao sessao) {
-        return listarObras(sessao, false);
+        return listarObras(sessao, false, null);
     }
 
     @Transactional(readOnly = true)
     public List<Obra> listarObras(Sessao sessao, boolean todos) {
+        return listarObras(sessao, todos, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Obra> listarObras(Sessao sessao, boolean todos, Long obraId) {
         return obras.findAll().stream()
                 .filter(o -> todos || o.getStatus() == StatusObra.ATIVA)
                 .filter(o -> sessao.temObra(o.getId()))
+                .filter(o -> obraId == null || o.getId().equals(obraId))
                 .toList();
     }
 }

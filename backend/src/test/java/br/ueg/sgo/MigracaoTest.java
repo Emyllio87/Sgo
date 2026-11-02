@@ -16,12 +16,12 @@ class MigracaoTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void schemaTemAsVinteTabelasDeNegocio() {
+    void schemaTemAsVinteEDoisTabelasDeNegocio() {
         Integer total = jdbc.queryForObject(
                 "select count(*) from information_schema.tables "
                         + "where table_schema = 'public' and table_name "
                         + "not in ('flyway_schema_history', 'sessao')", Integer.class);
-        assertThat(total).isEqualTo(20);
+        assertThat(total).isEqualTo(22);
     }
 
     @Test

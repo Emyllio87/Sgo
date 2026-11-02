@@ -16,6 +16,7 @@ import br.ueg.sgo.exception.NaoEncontradoException;
 import br.ueg.sgo.exception.RegraNegocioException;
 import br.ueg.sgo.service.WhatsappService;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.service.AcessoService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,7 +70,7 @@ public class PedidoService {
                                        Long fornecedorId, String destinatarioNome, String contato,
                                        String solicitanteNome, String solicitanteTelefone,
                                        List<ItemPedido> itens) {
-        acesso.exigirPerfil(sessao, Perfil.ALMOXARIFADO, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.ALMOXARIFADO, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
         acesso.exigirObra(sessao, obraId);
         validarItens(itens);
 
@@ -105,7 +106,7 @@ public class PedidoService {
                                            Long fornecedorId, String destinatarioNome, String contato,
                                            String solicitanteNome, String solicitanteTelefone,
                                            List<ItemPedido> itens) {
-        acesso.exigirPerfil(sessao, Perfil.ALMOXARIFADO, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.ALMOXARIFADO, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         PedidoOrcamento pedido = pedidos.findById(pedidoId)
                 .orElseThrow(() -> new NaoEncontradoException("pedido não encontrado"));
@@ -127,7 +128,7 @@ public class PedidoService {
 
     @Transactional
     public void excluirPedido(Sessao sessao, Long pedidoId) {
-        acesso.exigirPerfil(sessao, Perfil.ALMOXARIFADO, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.ALMOXARIFADO, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         PedidoOrcamento pedido = pedidos.findById(pedidoId)
                 .orElseThrow(() -> new NaoEncontradoException("pedido não encontrado"));
@@ -199,7 +200,7 @@ public class PedidoService {
 
     @Transactional
     public void cancelarPedido(Sessao sessao, Long pedidoId) {
-        acesso.exigirPerfil(sessao, Perfil.ALMOXARIFADO, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.ALMOXARIFADO, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         PedidoOrcamento pedido = pedidos.findById(pedidoId)
                 .orElseThrow(() -> new NaoEncontradoException("pedido não encontrado"));

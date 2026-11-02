@@ -2,6 +2,7 @@ package br.ueg.sgo.controller;
 
 import br.ueg.sgo.config.Sessao;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.service.AcessoService;
 import br.ueg.sgo.service.AutenticacaoService;
 import br.ueg.sgo.exception.NaoEncontradoException;
@@ -43,10 +44,11 @@ public class AuthController {
     }
 
     public record SessaoResponse(long usuarioId, String nome, Perfil perfil, Set<Long> obras,
-                                 Long obraAtual, boolean deveTrocarSenha) {
+                                 Set<Permissao> permissoes, Long obraAtual,
+                                 boolean deveTrocarSenha) {
         static SessaoResponse de(Sessao s) {
             return new SessaoResponse(s.usuarioId(), s.nome(), s.perfil(), s.obras(),
-                    s.obraAtual(), s.deveTrocarSenha());
+                    s.permissoes(), s.obraAtual(), s.deveTrocarSenha());
         }
     }
 

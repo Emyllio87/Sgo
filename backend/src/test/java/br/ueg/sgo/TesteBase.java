@@ -6,6 +6,7 @@ import br.ueg.sgo.model.Funcionario;
 import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.Usuario;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.model.StatusUsuario;
 import br.ueg.sgo.model.TipoDocumento;
 import br.ueg.sgo.repository.AuditoriaRepository;
@@ -84,6 +85,7 @@ abstract class TesteBase {
 
     @BeforeEach
     void limparBanco() {
+        jdbc.execute("delete from anexo");
         jdbc.execute("delete from auditoria");
         jdbc.execute("delete from gasto");
         jdbc.execute("delete from diaria");
@@ -97,9 +99,11 @@ abstract class TesteBase {
         jdbc.execute("delete from locacao_ferramenta");
         jdbc.execute("delete from ferramenta_obra");
         jdbc.execute("delete from ferramenta");
+        jdbc.execute("delete from fornecedor_obra");
         jdbc.execute("delete from fornecedor");
         jdbc.execute("delete from funcionario");
         jdbc.execute("delete from sessao");
+        jdbc.execute("delete from usuario_permissao");
         jdbc.execute("delete from usuario_obra");
         jdbc.execute("delete from usuario");
         jdbc.execute("delete from obra");
@@ -134,6 +138,18 @@ abstract class TesteBase {
 
     protected Sessao sessao(Usuario usuario) {
         return acesso.sessao(usuario.getId());
+    }
+
+    protected Usuario usuarioComPermissoes(String email, Set<Permissao> permissoes, Obra... obrasPermitidas) {
+        Usuario usuario = new Usuario("Usuário " + email, email,
+                encoder.encode(SENHA), Perfil.USUARIO);
+        usuario.setStatus(StatusUsuario.ATIVO);
+        usuario.setDeveTrocarSenha(false);
+        usuario.getPermissoes().addAll(permissoes);
+        for (Obra obra : obrasPermitidas) {
+            usuario.getObras().add(obra);
+        }
+        return usuarios.save(usuario);
     }
 
     protected Funcionario funcionario(Obra obra) {

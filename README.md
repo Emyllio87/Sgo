@@ -77,14 +77,15 @@ java -jar target/sgo-1.0.0.jar
 Acesse <http://localhost:8080>. Os comandos Maven devem ser executados dentro de
 `backend/`; o diretório `frontend/` é copiado automaticamente para o classpath.
 
-Usuários criados automaticamente no primeiro start (banco vazio):
+Usuário criado automaticamente no primeiro start (banco vazio):
 
 | E-mail | Senha | Perfil |
 |---|---|---|
 | admin@sgo.test | Admin123 | ADMIN |
-| gestor@sgo.test | Senha123 | GESTOR |
-| financeiro@sgo.test | Senha123 | FINANCEIRO |
-| almox@sgo.test | Senha123 | ALMOXARIFADO |
+
+Os demais usuários são criados na tela **Usuários**. Para cada um, o
+administrador marca as telas permitidas; o perfil ADMIN tem acesso total e é o
+único que administra usuários, configurações e backups.
 
 ### PostgreSQL
 
@@ -105,7 +106,7 @@ ser ativado explicitamente com `--spring.profiles.active=postgres`. O H2 ficou
 restrito ao escopo `test` do Maven e ao perfil `test`, usado apenas pelos testes
 automatizados, para não tocar no banco real.
 
-O perfil foi validado com PostgreSQL 17.11 real. As migrations criam as 18
+O perfil foi validado com PostgreSQL 17.11 real. As migrations criam as 22
 tabelas de negócio, a tabela técnica `sessao` e as sequências `PO`/`OC`.
 
 O script `scripts/migrar-para-5432.sh` documenta a migração de um cluster
@@ -121,6 +122,42 @@ reinicialização do servidor. A pasta antiga `/tmp/sgo-anexos` é migrada
 automaticamente na inicialização, e os caminhos gravados no banco continuam
 válidos. Limite de 5 MB e formatos jpg/png/pdf (decisão D02). Na interface é
 possível anexar um arquivo ou tirar a foto na hora (`capture="environment"`).
+
+### Configurações: backup, exportação e importação
+
+A página **Configurações** (menu lateral, visível somente para ADMIN) concentra a
+proteção dos dados:
+
+- **Backup** — baixa um `.zip` completo para o computador, contendo `dados.json`
+  (todas as tabelas) e `anexos/` (todos os arquivos). Nada é gravado no servidor:
+  o arquivo vai direto para a pasta de downloads do navegador.
+- **Exportar** — baixa o mesmo pacote completo (`.zip`); a opção secundária
+  exporta somente os dados (`.json`), sem os arquivos.
+- **Importar** — aceita o `.zip` ou o `.json` e **substitui todos os dados** em
+  uma transação: apaga as tabelas na ordem inversa das chaves estrangeiras,
+  reinsere os registros com os mesmos IDs, restaura os anexos e reinicia as
+  sequências. As sessões são encerradas ao final, exigindo novo login. O limite
+  de upload é 256 MB; os anexos comuns continuam limitados a 5 MB.
+
+O pacote contém usuários (com senhas criptografadas), dados pessoais, PIX e
+anexos, então deve ser guardado em local seguro. Sessões não entram no backup.
+
+### Permissões de acesso
+
+Na tela **Usuários**, o administrador define no cadastro (e na edição) quais
+telas o usuário pode acessar: Painel, Diárias, Pagamentos, Gastos, Pedidos e
+Solicitação de Pagamento, Prestação de contas, Ferramentas, Locação de
+ferramentas, Obras, Fornecedores e Funcionários. O menu mostra apenas as telas
+liberadas e o backend aplica as mesmas permissões nas operações. Ao tentar abrir
+uma página não liberada, direto pela URL ou por um atalho, a aplicação exibe
+**“Usuário Não Tem Permissão de Acesso”**. O perfil ADMIN continua com acesso
+total e mantém exclusivamente a administração de usuários, configurações e
+backup/restauração.
+
+O seletor de obra no topo filtra todas as listagens para a obra escolhida,
+inclusive fornecedores, usuários e a própria tela de obras. Quando o usuário
+tem mais de uma obra liberada, as listas também exibem a coluna **Obra** em
+cada registro.
 
 ### Segurança da sessão (RNF03)
 
@@ -146,12 +183,12 @@ conversa do destinatário no WhatsApp para anexar o arquivo manualmente. O link
 
 | Área | Recursos |
 |---|---|
-| Acesso | login com sessão em cookie HttpOnly + CSRF, perfis, troca de senha com política, senha temporária, último ADMIN protegido, escopo por obra |
+| Acesso | login com sessão em cookie HttpOnly + CSRF, perfis ADMIN/Usuário, permissões por tela escolhidas no cadastro, troca de senha com política, senha temporária, último ADMIN protegido, escopo por obra |
 | Obras | cadastro, edição, status (ativa/inativa, com reativação), exclusão (bloqueada quando há dados vinculados) e listagem |
 | Funcionários | cadastro com validação de CPF, telefone, inativação (histórico preservado), exclusão (ADMIN, bloqueada quando há diárias), PIX |
-| Fornecedores | cadastro com validação de CPF/CNPJ, contato obrigatório para novos pedidos, inativação, exclusão (ADMIN, bloqueada quando há pedidos/ordens) |
+| Fornecedores | cadastro com validação de CPF/CNPJ, contato obrigatório para novos pedidos, vínculo com uma ou mais obras, listagem filtrada pela obra selecionada, inativação, exclusão (ADMIN, bloqueada quando há pedidos/ordens) |
 | Diárias | lançamento individual ou para todos os ativos da obra (com aviso de duplicidade e data não futura), fechamento transacional por período, reabertura (ADMIN) somente se pendente, edição e exclusão (ADMIN) auditadas, histórico de fechadas (pagas ou não) com recálculo de pagamento/gasto na exclusão |
-| Pagamentos | listagem com filtros, PIX visível só para ADMIN/FINANCEIRO, pagamento idempotente, gasto com origem única, diárias/ordens marcadas como pagas, exportação CSV |
+| Pagamentos | listagem com filtros, PIX visível para ADMIN, FINANCEIRO e usuários com a permissão Pagamentos, pagamento idempotente, gasto com origem única, diárias/ordens marcadas como pagas, exportação CSV |
 | Gastos | consulta por obra, categoria e período, com total, exportação CSV |
 | Pedidos e Solicitação de Pagamento | pedido de orçamento com itens, numeração PO, edição e exclusão (bloqueada após gerar ordem), cancelamento só de ENVIADO, conversão em ordem, ordem direta, numeração N.001 com lock pessimista, aprovação gera pagamento pendente, cancelamento remove pagamento pendente, anexo com troca/remoção, foto/miniatura, texto copiável para WhatsApp |
 | Prestação | abertura, edição dos dados enquanto aberta, lançamentos numerados com edição, exclusão com renumeração, categorias personalizadas com criação, edição e remoção, saldo e aviso de estouro na tela (rótulo de crédito/reembolso somente no PDF), fechamento gera um gasto por despesa e bloqueia edição, anexo/foto com miniatura por lançamento |
@@ -160,12 +197,15 @@ conversa do destinatário no WhatsApp para anexar o arquivo manualmente. O link
 | Relatórios | PDF do pedido, da ordem de compra, das diárias e da prestação de contas no mesmo modelo visual (título centralizado, identificação, dados em rótulo/valor, seções e rodapé com data/hora); CSV (compatível com Excel) de gastos e pagamentos |
 | WhatsApp | envio do PDF do pedido pela Cloud API quando configurada e link `wa.me` com o texto como alternativa |
 | Auditoria | criação, alteração, anexo, exclusão, mudança de status e pagamento de diária, pedido, ordem, pagamento e prestação |
-| Interface | uma página HTML por tela (painel, diárias, pagamentos, gastos, pedidos e solicitações de pagamento, prestação, ferramentas, locação, obras, fornecedores, funcionários e usuários), com login separado, layout compartilhado, ícones e botões padronizados; layout verificado em 360 px |
+| Interface | uma página HTML por tela (painel, diárias, pagamentos, gastos, pedidos e solicitações de pagamento, prestação, ferramentas, locação, obras, fornecedores, funcionários, usuários e configurações), com login separado, layout compartilhado, ícones e botões padronizados; layout verificado em 360 px |
 
 ### Backup e restauração (RNF06)
 
-O backup precisa cobrir **o banco e a pasta de anexos**, pois os arquivos ficam
-fora do banco por decisão de projeto.
+A página **Configurações** faz backup, exportação e restauração completas pela
+interface, sem precisar de acesso ao servidor. Para recuperação de desastre
+(banco corrompido ou servidor perdido), o roteiro abaixo continua válido e cobre
+**o banco e a pasta de anexos**, pois os arquivos ficam fora do banco por decisão
+de projeto.
 
 ```bash
 # 1. Banco (formato customizado do PostgreSQL)
@@ -186,7 +226,7 @@ tar -xzf /tmp/sgo-anexos-backup.tgz -C /tmp/restore-anexos
 diff -r "$HOME/sgo-anexos" /tmp/restore-anexos/sgo-anexos
 ```
 
-O roteiro foi executado em 27/10/2026 no PostgreSQL 17.11 local: as 20 tabelas
+O roteiro foi executado em 27/10/2026 no PostgreSQL 17.11 local: as tabelas
 tiveram contagens idênticas no banco restaurado, as migrations 1, 2 e 3 foram
 preservadas e os 20 arquivos de anexo existentes naquele momento foram
 restaurados com o mesmo checksum SHA-256 (`e46c2c50…e50`, calculado sobre os
@@ -196,7 +236,7 @@ periodicamente.
 
 ## Testes
 
-`mvn test` executa **189 testes** (15 classes), todos verdes:
+`mvn test` executa **206 testes** (18 classes), todos verdes:
 
 - `MigracaoTest` (4) — schema, tabela de sessão, migrations e seeds do Flyway
 - `AcessoTest` (13) — autenticação, política de senha, último ADMIN, escopo
@@ -211,6 +251,9 @@ periodicamente.
 - `LocacaoFerramentaTest` (12) — cadastro, edição, exclusão, valor, recorrência, status/gastos, solicitação/aprovação/pagamento, geração da próxima locação, encerramento e validações
 - `ConformidadeServiceTest` (9) — PIX, cadastros, usuários, senhas, sessões, relatórios, paginação e auditoria
 - `ExportacaoTest` (4) — CSV de gastos/pagamentos, BOM, permissão, escape
+- `ConfiguracaoTest` (7) — exportação/importação ZIP e JSON para download, anexos, IDs preservados, pasta de anexos ausente, endpoints HTTP, permissão ADMIN e arquivo inválido
+- `PermissaoTest` (7) — acesso total do ADMIN, permissões por tela, bloqueio de operações sem permissão, cadastro/edição de permissões via HTTP e listagem de usuários por obra
+- `FornecedorObraTest` (3) — fornecedores vinculados a uma ou mais obras, filtragem pela obra selecionada e atualização de vínculos/status
 - `WhatsappServiceTest` (6) — Cloud API com servidor simulado, sem credenciais, falhas
 - `ArquiteturaTest` (4) — ArchUnit: camadas e anotações
 
@@ -232,7 +275,8 @@ abaixo de **80 %** de instruções no pacote `br.ueg.sgo.service`. O relatório 
   sem rolagem horizontal da página. O menu inferior quebra os atalhos em
   linhas no celular, sem criar rolagem lateral.
 - **RNF06 — backup:** roteiro do banco e da pasta de anexos executado e
-  conferido, conforme seção anterior.
+  conferido, conforme seção anterior; a página **Configurações** automatiza o
+  download do backup completo (dados + anexos) e a restauração por upload.
 
 ## Decisões
 

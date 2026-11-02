@@ -45,9 +45,6 @@ public class DadosIniciais implements ApplicationRunner {
         Obra obra = obras.save(new Obra("Obra Demonstração", "Av. Universitária, 100 - Anápolis/GO"));
 
         criar("Administrador", "admin@sgo.test", "Admin123", Perfil.ADMIN, obra);
-        criar("Gestor de Obra", "gestor@sgo.test", "Senha123", Perfil.GESTOR, obra);
-        criar("Financeiro", "financeiro@sgo.test", "Senha123", Perfil.FINANCEIRO, obra);
-        criar("Almoxarifado", "almox@sgo.test", "Senha123", Perfil.ALMOXARIFADO, obra);
 
         log.info("""
 
@@ -55,9 +52,8 @@ public class DadosIniciais implements ApplicationRunner {
                  SGO pronto para uso
                  Acesse http://localhost:{}
                  admin@sgo.test / Admin123      (ADMIN)
-                 gestor@sgo.test / Senha123     (GESTOR)
-                 financeiro@sgo.test / Senha123 (FINANCEIRO)
-                 almox@sgo.test / Senha123      (ALMOXARIFADO)
+                 Os demais usuários são cadastrados na tela Usuários, com as
+                 permissões de tela escolhidas pelo administrador.
                 ============================================================
                 """, porta);
     }

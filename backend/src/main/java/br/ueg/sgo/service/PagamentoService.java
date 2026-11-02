@@ -20,6 +20,7 @@ import br.ueg.sgo.model.OrigemPagamento;
 import br.ueg.sgo.model.StatusPagamento;
 import br.ueg.sgo.model.TipoPagamento;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.model.StatusDiaria;
 import br.ueg.sgo.model.StatusOrdem;
 import br.ueg.sgo.model.StatusUsuario;
@@ -71,7 +72,7 @@ public class PagamentoService {
     @Transactional(readOnly = true)
     public List<PagamentoView> listar(Sessao sessao, TipoPagamento tipo, StatusPagamento status,
                                       Long obraId, LocalDate inicio, LocalDate fim) {
-        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.GESTOR);
+        acesso.exigirAcao(sessao, Permissao.PAGAMENTOS, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.GESTOR);
         if (obraId != null) {
             acesso.exigirObra(sessao, obraId);
         }
@@ -91,7 +92,7 @@ public class PagamentoService {
 
     @Transactional
     public void excluir(Sessao sessao, Long pagamentoId) {
-        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PAGAMENTOS, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Pagamento pagamento = pagamentos.findById(pagamentoId)
                 .orElseThrow(() -> new NaoEncontradoException("pagamento não encontrado"));
@@ -131,7 +132,7 @@ public class PagamentoService {
 
     @Transactional
     public Gasto pagar(Sessao sessao, Long pagamentoId) {
-        acesso.exigirPerfil(sessao, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PAGAMENTOS, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Pagamento pagamento = pagamentos.findById(pagamentoId)
                 .orElseThrow(() -> new NaoEncontradoException("pagamento não encontrado"));

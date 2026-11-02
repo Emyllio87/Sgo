@@ -4,31 +4,38 @@ import br.ueg.sgo.service.AuditoriaService;
 import br.ueg.sgo.config.Sessao;
 import br.ueg.sgo.model.Fornecedor;
 import br.ueg.sgo.repository.FornecedorRepository;
+import br.ueg.sgo.repository.ObraRepository;
 import br.ueg.sgo.exception.NaoEncontradoException;
 import br.ueg.sgo.exception.RegraNegocioException;
+import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.StatusUsuario;
 import br.ueg.sgo.model.TipoDocumento;
 import br.ueg.sgo.service.DocumentoValidator;
 import br.ueg.sgo.service.PixValidator;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.service.AcessoService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class FornecedorService {
 
     private final FornecedorRepository fornecedores;
+    private final ObraRepository obras;
     private final AcessoService acesso;
     private final AuditoriaService auditoria;
 
     public FornecedorService(FornecedorRepository fornecedores,
+                             ObraRepository obras,
                              AcessoService acesso,
                              AuditoriaService auditoria) {
         this.fornecedores = fornecedores;
+        this.obras = obras;
         this.acesso = acesso;
         this.auditoria = auditoria;
     }
@@ -38,14 +45,23 @@ public class FornecedorService {
                                       String documento, String telefone, String email,
                                       String tipoChavePix, String chavePix) {
         return criarFornecedor(sessao, nome, tipoDocumento, documento, telefone, email,
-                tipoChavePix, chavePix, null);
+                tipoChavePix, chavePix, null, null);
     }
 
     @Transactional
     public Fornecedor criarFornecedor(Sessao sessao, String nome, TipoDocumento tipoDocumento,
                                       String documento, String telefone, String email,
                                       String tipoChavePix, String chavePix, String contato) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        return criarFornecedor(sessao, nome, tipoDocumento, documento, telefone, email,
+                tipoChavePix, chavePix, contato, null);
+    }
+
+    @Transactional
+    public Fornecedor criarFornecedor(Sessao sessao, String nome, TipoDocumento tipoDocumento,
+                                      String documento, String telefone, String email,
+                                      String tipoChavePix, String chavePix, String contato,
+                                      Set<Long> obrasPermitidas) {
+        acesso.exigirPermissao(sessao, Permissao.FORNECEDORES);
 
         if (nome == null || nome.isBlank()) {
             throw new RegraNegocioException("nome do fornecedor é obrigatório");
@@ -74,6 +90,7 @@ public class FornecedorService {
         fornecedor.setTipoChavePix(tipoPix);
         fornecedor.setChavePix(chavePix == null || chavePix.isBlank() ? null : chavePix.trim());
         fornecedor.setStatus(StatusUsuario.ATIVO);
+        aplicarObras(sessao, fornecedor, obrasPermitidas);
         return fornecedores.save(fornecedor);
     }
 
@@ -82,14 +99,23 @@ public class FornecedorService {
                                           String documento, String telefone, String email,
                                           String tipoChavePix, String chavePix) {
         return atualizarFornecedor(sessao, id, nome, tipoDocumento, documento, telefone, email,
-                tipoChavePix, chavePix, null);
+                tipoChavePix, chavePix, null, null);
     }
 
     @Transactional
     public Fornecedor atualizarFornecedor(Sessao sessao, Long id, String nome, TipoDocumento tipoDocumento,
                                           String documento, String telefone, String email,
                                           String tipoChavePix, String chavePix, String contato) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        return atualizarFornecedor(sessao, id, nome, tipoDocumento, documento, telefone, email,
+                tipoChavePix, chavePix, contato, null);
+    }
+
+    @Transactional
+    public Fornecedor atualizarFornecedor(Sessao sessao, Long id, String nome, TipoDocumento tipoDocumento,
+                                          String documento, String telefone, String email,
+                                          String tipoChavePix, String chavePix, String contato,
+                                          Set<Long> obrasPermitidas) {
+        acesso.exigirPermissao(sessao, Permissao.FORNECEDORES);
         Fornecedor fornecedor = fornecedores.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("fornecedor não encontrado"));
 
@@ -121,12 +147,13 @@ public class FornecedorService {
         fornecedor.setEmail(email == null ? null : email.trim());
         fornecedor.setTipoChavePix(tipoPix);
         fornecedor.setChavePix(chavePix == null || chavePix.isBlank() ? null : chavePix.trim());
+        aplicarObras(sessao, fornecedor, obrasPermitidas);
         return fornecedores.save(fornecedor);
     }
 
     @Transactional
     public void inativarFornecedor(Sessao sessao, Long id) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.FORNECEDORES);
         Fornecedor fornecedor = fornecedores.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("fornecedor não encontrado"));
         auditoria.registrar("FORNECEDOR", id, "status", fornecedor.getStatus(),
@@ -137,7 +164,7 @@ public class FornecedorService {
 
     @Transactional
     public void reativarFornecedor(Sessao sessao, Long id) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.FORNECEDORES);
         Fornecedor fornecedor = fornecedores.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("fornecedor não encontrado"));
         auditoria.registrar("FORNECEDOR", id, "status", fornecedor.getStatus(),
@@ -148,7 +175,7 @@ public class FornecedorService {
 
     @Transactional
     public void excluirFornecedor(Sessao sessao, Long id) {
-        acesso.exigirPerfil(sessao, Perfil.ADMIN);
+        acesso.exigirPermissao(sessao, Permissao.FORNECEDORES);
         Fornecedor fornecedor = fornecedores.findById(id)
                 .orElseThrow(() -> new NaoEncontradoException("fornecedor não encontrado"));
         auditoria.registrar("FORNECEDOR", id, "exclusao",
@@ -169,8 +196,40 @@ public class FornecedorService {
 
     @Transactional(readOnly = true)
     public List<Fornecedor> listarFornecedores(Sessao sessao, boolean todos) {
-        return todos ? fornecedores.findAllByOrderByIdAsc()
+        return listarFornecedores(sessao, todos, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Fornecedor> listarFornecedores(Sessao sessao, boolean todos, Long obraId) {
+        List<Fornecedor> lista = todos ? fornecedores.findAllByOrderByIdAsc()
                 : fornecedores.findByStatusOrderByIdAsc(StatusUsuario.ATIVO);
+        if (obraId == null) {
+            return lista;
+        }
+        acesso.exigirObra(sessao, obraId);
+        return lista.stream()
+                .filter(f -> f.getObras().stream()
+                        .anyMatch(obra -> obra.getId().equals(obraId)))
+                .toList();
+    }
+
+    private void aplicarObras(Sessao sessao, Fornecedor fornecedor, Set<Long> obrasPermitidas) {
+        if (obrasPermitidas == null) {
+            return;
+        }
+        if (obrasPermitidas.isEmpty()) {
+            throw new RegraNegocioException("selecione ao menos uma obra para o fornecedor");
+        }
+        fornecedor.getObras().clear();
+        for (Long obraId : obrasPermitidas) {
+            if (obraId == null) {
+                continue;
+            }
+            acesso.exigirObra(sessao, obraId);
+            Obra obra = obras.findById(obraId)
+                    .orElseThrow(() -> new NaoEncontradoException("obra não encontrada: " + obraId));
+            fornecedor.getObras().add(obra);
+        }
     }
 
     private String normalizarTipoPix(String tipo) {

@@ -1,14 +1,19 @@
 package br.ueg.sgo.config;
 
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 
 import java.util.Set;
 
 public record Sessao(long usuarioId, String nome, Perfil perfil, Set<Long> obras,
-                     Long obraAtual, boolean deveTrocarSenha) {
+                     Set<Permissao> permissoes, Long obraAtual, boolean deveTrocarSenha) {
 
     public boolean isAdmin() {
         return perfil == Perfil.ADMIN;
+    }
+
+    public boolean temPermissao(Permissao permissao) {
+        return isAdmin() || (permissoes != null && permissoes.contains(permissao));
     }
 
     public boolean temObra(long obraId) {
@@ -16,6 +21,7 @@ public record Sessao(long usuarioId, String nome, Perfil perfil, Set<Long> obras
     }
 
     public boolean podeVerPix() {
-        return perfil == Perfil.ADMIN || perfil == Perfil.FINANCEIRO;
+        return isAdmin() || perfil == Perfil.FINANCEIRO
+                || (perfil == Perfil.USUARIO && temPermissao(Permissao.PAGAMENTOS));
     }
 }

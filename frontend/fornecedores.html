@@ -20,7 +20,7 @@
             <main class="col-lg-10 p-4" id="conteudo">
                 <section class="pagina ativa" id="page-fornecedores">
                     <h2 class="h4 mb-3"><i class="bi bi-truck me-2"></i>Fornecedores</h2>
-                    <div class="card mb-3" data-somente-admin><div class="card-body">
+                    <div class="card mb-3"><div class="card-body">
                         <h3 class="h6" id="titulo-form-fornecedor"><i class="bi bi-plus-circle me-1"></i>Novo fornecedor</h3>
                         <form id="form-fornecedor" class="row g-2 align-items-end">
                             <div class="col-md-5">
@@ -71,6 +71,11 @@
                                 <input class="form-control" id="forn-pix" placeholder="Chave PIX"
                                        data-campo="chavePix">
                             </div>
+                            <div class="col-md-4">
+                                <label class="form-label small" for="forn-obra">Obras</label>
+                                <select class="form-select" id="forn-obra" multiple size="3"></select>
+                                <div class="form-text">Use Ctrl (ou Cmd) para liberar mais de uma obra.</div>
+                            </div>
                             <div class="col-12">
                                 <button class="btn btn-primary" id="btn-fornecedor" type="submit"><i class="bi bi-check2-circle me-1"></i>Cadastrar fornecedor</button>
                             </div>
@@ -89,7 +94,7 @@
 <div id="layout-modais"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="layout.js?v=2"></script>
-<script src="app.js?v=18"></script>
+<script src="layout.js?v=6"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>

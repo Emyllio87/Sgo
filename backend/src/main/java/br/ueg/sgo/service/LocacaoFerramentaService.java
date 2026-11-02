@@ -11,6 +11,7 @@ import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.OrdemCompra;
 import br.ueg.sgo.model.OrigemGasto;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.model.RecorrenciaLocacao;
 import br.ueg.sgo.model.StatusLocacao;
 import br.ueg.sgo.repository.FornecedorRepository;
@@ -327,7 +328,7 @@ public class LocacaoFerramentaService {
     }
 
     private void exigirPerfil(Sessao sessao) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO,
+        acesso.exigirAcao(sessao, Permissao.LOCACOES, Perfil.GESTOR, Perfil.FINANCEIRO,
                 Perfil.ALMOXARIFADO, Perfil.ADMIN);
     }
 

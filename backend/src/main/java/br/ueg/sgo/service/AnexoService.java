@@ -124,6 +124,11 @@ public class AnexoService {
         }
     }
 
+    /** Pasta onde os anexos são gravados (usada pelo backup/restauração). */
+    public Path pasta() {
+        return pasta;
+    }
+
     public Resource carregar(String caminho) {
         return new FileSystemResource(resolver(caminho));
     }

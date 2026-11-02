@@ -36,6 +36,13 @@ public class Usuario {
     @Column(nullable = false, length = 20)
     private Perfil perfil;
 
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "usuario_permissao",
+            joinColumns = @JoinColumn(name = "usuario_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "permissao", nullable = false, length = 40)
+    private Set<Permissao> permissoes = new LinkedHashSet<>();
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StatusUsuario status = StatusUsuario.ATIVO;

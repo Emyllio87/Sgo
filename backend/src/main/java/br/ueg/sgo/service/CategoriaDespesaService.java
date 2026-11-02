@@ -5,6 +5,7 @@ import br.ueg.sgo.exception.NaoEncontradoException;
 import br.ueg.sgo.exception.RegraNegocioException;
 import br.ueg.sgo.model.CategoriaDespesaCadastro;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.repository.CategoriaDespesaRepository;
 import br.ueg.sgo.repository.LancamentoRepository;
 import org.springframework.stereotype.Service;
@@ -37,7 +38,7 @@ public class CategoriaDespesaService {
 
     @Transactional
     public CategoriaDespesaCadastro criar(Sessao sessao, String nome) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         String limpo = validarNome(nome);
         if (categorias.findByNomeIgnoreCase(limpo).isPresent()) {
@@ -52,7 +53,7 @@ public class CategoriaDespesaService {
 
     @Transactional
     public CategoriaDespesaCadastro atualizar(Sessao sessao, Long categoriaId, String nome) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         CategoriaDespesaCadastro categoria = categorias.findById(categoriaId)
                 .orElseThrow(() -> new NaoEncontradoException("categoria não encontrada"));
@@ -75,7 +76,7 @@ public class CategoriaDespesaService {
 
     @Transactional
     public void excluir(Sessao sessao, Long categoriaId) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         CategoriaDespesaCadastro categoria = categorias.findById(categoriaId)
                 .orElseThrow(() -> new NaoEncontradoException("categoria não encontrada"));

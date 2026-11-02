@@ -24,6 +24,7 @@ import br.ueg.sgo.service.SequenciaService;
 import br.ueg.sgo.exception.NaoEncontradoException;
 import br.ueg.sgo.exception.RegraNegocioException;
 import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.service.AcessoService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,7 +82,7 @@ public class OrdemService {
     public OrdemCompra criarOrdem(Sessao sessao, Long obraId, Long pedidoId, Long fornecedorId,
                                   BigDecimal valorTotal, String anexoCaminho, String anexoTipo,
                                   Long anexoTamanho) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
         acesso.exigirObra(sessao, obraId);
 
         if (valorTotal == null || valorTotal.signum() <= 0) {
@@ -139,7 +140,7 @@ public class OrdemService {
 
     @Transactional
     public OrdemCompra criarOrdemLocacao(Sessao sessao, LocacaoFerramenta locacao) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
         acesso.exigirObra(sessao, locacao.getObra().getId());
 
         if (locacao.getStatus() != StatusLocacao.PENDENTE) {
@@ -169,7 +170,7 @@ public class OrdemService {
 
     @Transactional
     public Pagamento aprovar(Sessao sessao, Long ordemId) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         OrdemCompra ordem = ordens.findById(ordemId)
                 .orElseThrow(() -> new NaoEncontradoException("ordem não encontrada"));
@@ -201,7 +202,7 @@ public class OrdemService {
 
     @Transactional
     public void cancelar(Sessao sessao, Long ordemId) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         OrdemCompra ordem = ordens.findById(ordemId)
                 .orElseThrow(() -> new NaoEncontradoException("ordem não encontrada"));
@@ -235,7 +236,7 @@ public class OrdemService {
 
     @Transactional
     public OrdemCompra atualizar(Sessao sessao, Long ordemId, Long fornecedorId, BigDecimal valorTotal) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
 
         OrdemCompra ordem = ordens.findById(ordemId)
                 .orElseThrow(() -> new NaoEncontradoException("ordem não encontrada"));
@@ -266,7 +267,7 @@ public class OrdemService {
 
     @Transactional
     public void excluir(Sessao sessao, Long ordemId) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         OrdemCompra ordem = ordens.findById(ordemId)
                 .orElseThrow(() -> new NaoEncontradoException("ordem não encontrada"));
@@ -323,7 +324,7 @@ public class OrdemService {
     @Transactional
     public OrdemCompra trocarAnexo(Sessao sessao, Long ordemId, String caminho,
                                    String tipo, Long tamanho) {
-        acesso.exigirPerfil(sessao, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
         OrdemCompra ordem = ordens.findById(ordemId)
                 .orElseThrow(() -> new NaoEncontradoException("ordem não encontrada"));
         acesso.exigirObra(sessao, ordem.getObra().getId());
