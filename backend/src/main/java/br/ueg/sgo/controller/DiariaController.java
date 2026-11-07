@@ -98,6 +98,8 @@ public class DiariaController {
                                   HttpServletResponse response) {
         Pagina<Diaria> resultado = diarias.historico(sessao, funcionarioId, inicio, fim, pagina, tamanho);
         Paginacao.cabecalhos(response, resultado);
+        response.setHeader("X-Total-Valor",
+                diarias.totalHistorico(sessao, funcionarioId, inicio, fim).toPlainString());
         return resultado.itens();
     }
 
@@ -126,6 +128,8 @@ public class DiariaController {
                                         HttpServletResponse response) {
         Pagina<Diaria> resultado = diarias.historicoPorObra(sessao, obraId, inicio, fim, pagina, tamanho);
         Paginacao.cabecalhos(response, resultado);
+        response.setHeader("X-Total-Valor",
+                diarias.totalHistoricoPorObra(sessao, obraId, inicio, fim).toPlainString());
         return resultado.itens();
     }
 

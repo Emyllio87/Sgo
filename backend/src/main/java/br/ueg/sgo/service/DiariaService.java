@@ -503,6 +503,28 @@ public class DiariaService {
         return resultado;
     }
 
+    @Transactional(readOnly = true)
+    public BigDecimal totalHistorico(Sessao sessao, Long funcionarioId, LocalDate inicio, LocalDate fim) {
+        buscarFuncionario(sessao, funcionarioId);
+        return totalOuZero(diarias.somarTotalPorFuncionario(
+                funcionarioId, STATUS_HISTORICO, inicio, fim));
+    }
+
+    @Transactional(readOnly = true)
+    public BigDecimal totalHistoricoPorObra(Sessao sessao, Long obraId, LocalDate inicio, LocalDate fim) {
+        Long alvo = obraId != null ? obraId : sessao.obraAtual();
+        if (alvo == null) {
+            throw new RegraNegocioException("obra é obrigatória");
+        }
+        acesso.exigirObra(sessao, alvo);
+        validarPeriodo(inicio, fim);
+        return totalOuZero(diarias.somarTotalPorObra(alvo, STATUS_HISTORICO, inicio, fim));
+    }
+
+    private BigDecimal totalOuZero(BigDecimal total) {
+        return total != null ? total : BigDecimal.ZERO;
+    }
+
     /** Copia o período do fechamento para a resposta do histórico. */
     private void preencherPeriodo(List<Diaria> lista) {
         for (Diaria diaria : lista) {

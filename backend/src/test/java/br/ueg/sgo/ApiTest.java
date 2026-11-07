@@ -204,6 +204,10 @@ class ApiTest extends TesteBase {
                         .param("inicio", data.toString())
                         .param("fim", data.toString())))
                 .andExpect(status().isOk())
+                .andExpect(header().exists("X-Total-Valor"))
+                .andExpect(result -> assertThat(
+                        new BigDecimal(result.getResponse().getHeader("X-Total-Valor")))
+                        .isEqualByComparingTo("300.00"))
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[0].funcionario.nome", not(nullValue())));
     }

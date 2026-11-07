@@ -400,7 +400,8 @@ async function apiPagina(caminho) {
     }
     const itens = Array.isArray(corpo) ? corpo : (corpo && Array.isArray(corpo.itens) ? corpo.itens : []);
     const total = Number(resposta.headers.get('X-Total-Count') ?? itens.length);
-    return { itens, total, corpo };
+    const totalValor = resposta.headers.get('X-Total-Valor');
+    return { itens, total, totalValor: totalValor === null ? null : Number(totalValor), corpo };
 }
 
 async function prepararArquivo(arquivo) {
@@ -478,18 +479,6 @@ async function baixarPdf(caminho, nomeArquivo) {
     link.click();
     URL.revokeObjectURL(link.href);
     return true;
-}
-
-async function compartilharPdfWhatsApp(caminho, nomeArquivo) {
-    if (await compartilharPdf(caminho, nomeArquivo)) {
-        notificar('PDF compartilhado.');
-        return;
-    }
-    if (await baixarPdf(caminho, nomeArquivo)) {
-        notificar('PDF baixado. Anexe o arquivo na conversa do WhatsApp.', 'warning');
-        return;
-    }
-    notificar('Não foi possível gerar o PDF.', 'danger');
 }
 
 async function compartilharPdfPedido(id) {
@@ -1003,13 +992,12 @@ async function carregarBase() {
     const lancamento = $('#diaria-funcionario');
     if (lancamento) {
         const selecionado = lancamento.value;
-        lancamento.innerHTML = `<option value="todos">Todos os funcionários</option>${opcoesFuncionarios}`;
+        lancamento.innerHTML = `<option value="">Selecionar funcionário</option>`
+            + `<option value="todos">Todos os funcionários</option>${opcoesFuncionarios}`;
         if (selecionado && Array.from(lancamento.options).some((o) => o.value === selecionado)) {
             lancamento.value = selecionado;
-        } else if (estado.funcionarios.length > 0) {
-            lancamento.value = String(estado.funcionarios[0].id);
         } else {
-            lancamento.value = 'todos';
+            lancamento.selectedIndex = 0;
         }
     }
 
@@ -1036,8 +1024,14 @@ async function carregarBase() {
         if (!elemento) return;
         const selecionado = elemento.value;
         elemento.innerHTML = `<option value="todos">Todos os funcionários</option>${opcoesFuncionarios}`;
+        const temPlaceholder = seletor === '#historico-funcionario';
+        if (temPlaceholder) {
+            elemento.insertAdjacentHTML('afterbegin', '<option value="">Selecionar funcionário</option>');
+        }
         if (selecionado && Array.from(elemento.options).some((o) => o.value === selecionado)) {
             elemento.value = selecionado;
+        } else if (temPlaceholder) {
+            elemento.selectedIndex = 0;
         } else if (elemento.options.length > 1) {
             elemento.selectedIndex = 1;
         }
@@ -1230,9 +1224,10 @@ async function carregarHistorico() {
     const caminho = todos
         ? `/diarias/historico?obraId=${estado.obraId}&inicio=${inicio}&fim=${fim}&pagina=${pagina}&tamanho=20`
         : `/funcionarios/${funcionarioId}/diarias/historico?inicio=${inicio}&fim=${fim}&pagina=${pagina}&tamanho=20`;
-    const { itens, total } = await apiPagina(caminho);
-    const soma = itens.reduce((acumulado, d) => acumulado + Number(d.valor) + Number(d.adicional), 0);
-    $('#historico-total').textContent = `Total do período exibido: ${fmt(soma)}`;
+    const { itens, total, totalValor } = await apiPagina(caminho);
+    const soma = totalValor ?? itens.reduce(
+        (acumulado, d) => acumulado + Number(d.valor) + Number(d.adicional), 0);
+    $('#historico-total').textContent = `Total do período: ${fmt(soma)}`;
     $('#historico-contagem').textContent = `${total} diária(s) no período`;
     $('#historico-diarias').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhuma diária fechada no período.</p>'
@@ -1272,7 +1267,8 @@ $('#abas-diarias')?.addEventListener('click', (evento) => {
     }
     if (estado.abaDiarias === 'historico') {
         estado.paginas.historico = 0;
-        if ($('#historico-inicio').value && $('#historico-fim').value) {
+        if ($('#historico-funcionario').value
+                && $('#historico-inicio').value && $('#historico-fim').value) {
             carregarHistorico().catch(erro);
         }
     }
@@ -1282,6 +1278,7 @@ $('#btn-historico')?.addEventListener('click', () => {
     carregarHistorico().catch(erro);
 });
 $('#historico-funcionario')?.addEventListener('change', () => {
+    if (!$('#historico-funcionario').value) return;
     estado.paginas.historico = 0;
     carregarHistorico().catch(erro);
 });
@@ -1313,9 +1310,15 @@ $('#btn-pdf-diarias')?.addEventListener('click', () => {
     if (caminho) abrirPdf(caminho).catch(erro);
 });
 
-$('#btn-whatsapp-diarias')?.addEventListener('click', () => {
-    const caminho = caminhoPdfDiariasPeriodo();
-    if (caminho) compartilharPdfWhatsApp(caminho, 'diarias.pdf').catch(erro);
+$('#btn-limpar-historico')?.addEventListener('click', () => {
+    $('#historico-funcionario').value = '';
+    $('#historico-inicio').value = '';
+    $('#historico-fim').value = '';
+    $('#historico-total').textContent = '';
+    $('#historico-contagem').textContent = '';
+    $('#historico-diarias').innerHTML = '';
+    $('#paginacao-historico').innerHTML = '';
+    estado.paginas.historico = 0;
 });
 
 $('#btn-pdf-diarias-abertas')?.addEventListener('click', () => {
@@ -1332,20 +1335,6 @@ $('#btn-pdf-diarias-abertas')?.addEventListener('click', () => {
     abrirPdf(`/diarias/abertas/pdf?${parametros}`).catch(erro);
 });
 
-$('#btn-whatsapp-diarias-abertas')?.addEventListener('click', () => {
-    if (!estado.obraId) {
-        notificar('Selecione uma obra.', 'warning');
-        return;
-    }
-    const parametros = new URLSearchParams();
-    parametros.set('obraId', estado.obraId);
-    const funcionarioId = Number($('#abertas-funcionario').value);
-    if (funcionarioId) {
-        parametros.set('funcionarioId', funcionarioId);
-    }
-    compartilharPdfWhatsApp(`/diarias/abertas/pdf?${parametros}`, 'pagamento-diarias.pdf').catch(erro);
-});
-
 $('#btn-abrir-fechar-diarias')?.addEventListener('click', () => {
     const filtro = $('#abertas-funcionario').value;
     const destino = $('#fechar-funcionario');
@@ -1356,6 +1345,18 @@ $('#btn-abrir-fechar-diarias')?.addEventListener('click', () => {
     if (!$('#fechar-fim').value) $('#fechar-fim').value = hoje();
     bootstrap.Modal.getOrCreateInstance($('#modal-fechar-diarias')).show();
 });
+
+function limparFormDiaria() {
+    $('#diaria-funcionario').value = '';
+    $('#diaria-data').value = '';
+    $('#diaria-valor').value = '';
+    $('#diaria-adicional').value = '';
+    $('#diaria-observacao').value = '';
+    limparCamposInvalidos();
+}
+
+$('#btn-limpar-diaria')?.addEventListener('click', limparFormDiaria);
+
 $('#form-diaria')?.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     try {
