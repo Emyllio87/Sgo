@@ -209,11 +209,11 @@ tar -czf /tmp/sgo-anexos-backup.tgz -C "$HOME" sgo-anexos
 sudo -u postgres createdb -p 5432 -O sgo sgo_restore_check
 PGPASSWORD=sgo pg_restore -h 127.0.0.1 -p 5432 -U sgo \
   -d sgo_restore_check /tmp/sgo-backup.dump
-mkdir -p /tmp/restore-anexos
-tar -xzf /tmp/sgo-anexos-backup.tgz -C /tmp/restore-anexos
+mkdir -p /tmp/sgo-restore-anexos
+tar -xzf /tmp/sgo-anexos-backup.tgz -C /tmp/sgo-restore-anexos
 
 # 4. Conferência
-diff -r "$HOME/sgo-anexos" /tmp/restore-anexos/sgo-anexos
+diff -r "$HOME/sgo-anexos" /tmp/sgo-restore-anexos/sgo-anexos
 ```
 
 O roteiro foi executado em 27/10/2026 no PostgreSQL 17.11 local: as tabelas
