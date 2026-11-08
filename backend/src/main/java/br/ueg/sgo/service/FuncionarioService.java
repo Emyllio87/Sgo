@@ -174,6 +174,25 @@ public class FuncionarioService {
     }
 
     @Transactional(readOnly = true)
+    public List<Funcionario> listarTodosFuncionarios(Sessao sessao, boolean somenteAtivos) {
+        acesso.exigirPermissao(sessao, Permissao.FUNCIONARIOS);
+        return funcionarios.findAll().stream()
+                .filter(f -> sessao.temObra(f.getObra().getId()))
+                .filter(f -> !somenteAtivos || f.getStatus() == StatusUsuario.ATIVO)
+                .sorted(java.util.Comparator.comparing(
+                        (Funcionario f) -> f.getObra().getNome())
+                        .thenComparing(Funcionario::getNome))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Obra buscarObra(Sessao sessao, Long obraId) {
+        acesso.exigirObra(sessao, obraId);
+        return obras.findById(obraId)
+                .orElseThrow(() -> new NaoEncontradoException("obra não encontrada"));
+    }
+
+    @Transactional(readOnly = true)
     public List<Funcionario> listarFuncionarios(Sessao sessao, Long obraId, boolean somenteAtivos) {
         acesso.exigirObra(sessao, obraId);
         return somenteAtivos

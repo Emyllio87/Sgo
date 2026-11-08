@@ -5,8 +5,12 @@ import br.ueg.sgo.service.Pagina;
 import br.ueg.sgo.service.Paginacao;
 import br.ueg.sgo.model.Perfil;
 import br.ueg.sgo.service.AcessoService;
+import br.ueg.sgo.service.RelatorioService;
 import br.ueg.sgo.model.Permissao;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,9 +21,11 @@ import java.util.Set;
 public class UsuarioController {
 
     private final AcessoService acesso;
+    private final RelatorioService relatorios;
 
-    public UsuarioController(AcessoService acesso) {
+    public UsuarioController(AcessoService acesso, RelatorioService relatorios) {
         this.acesso = acesso;
+        this.relatorios = relatorios;
     }
 
     public record UsuarioRequest(String nome, String email, Perfil perfil, Set<Long> obras,
@@ -36,6 +42,18 @@ public class UsuarioController {
                 acesso.listar(sessao, obraId), pagina, tamanho);
         Paginacao.cabecalhos(response, resultado);
         return resultado.itens();
+    }
+
+    @GetMapping("/pdf")
+    public ResponseEntity<byte[]> usuariosPdf(Sessao sessao,
+                                              @RequestParam(required = false) Long obraId) {
+        List<AcessoService.UsuarioView> lista = acesso.listar(sessao, obraId);
+        byte[] pdf = relatorios.usuarios(lista, sessao.nome());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"usuarios.pdf\"")
+                .body(pdf);
     }
 
     @PostMapping

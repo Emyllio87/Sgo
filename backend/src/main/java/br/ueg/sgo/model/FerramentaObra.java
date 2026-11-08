@@ -7,6 +7,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "ferramenta_obra")
 @Getter
@@ -28,4 +30,7 @@ public class FerramentaObra {
 
     @Column(nullable = false)
     private int quantidade;
+
+    @Column(name = "criado_em", nullable = false)
+    private LocalDateTime criadoEm = LocalDateTime.now();
 }

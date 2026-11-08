@@ -7,7 +7,11 @@ import br.ueg.sgo.model.StatusUsuario;
 import br.ueg.sgo.model.TipoDocumento;
 import br.ueg.sgo.service.Pagina;
 import br.ueg.sgo.service.Paginacao;
+import br.ueg.sgo.service.RelatorioService;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,9 +22,12 @@ import java.util.Set;
 public class FornecedorController {
 
     private final FornecedorService fornecedores;
+    private final RelatorioService relatorios;
 
-    public FornecedorController(FornecedorService fornecedores) {
+    public FornecedorController(FornecedorService fornecedores,
+                                RelatorioService relatorios) {
         this.fornecedores = fornecedores;
+        this.relatorios = relatorios;
     }
 
     public record FornecedorRequest(String nome, TipoDocumento tipoDocumento, String documento,
@@ -55,6 +62,19 @@ public class FornecedorController {
         return resultado.itens().stream()
                 .map(f -> FornecedorView.de(f, sessao.podeVerPix()))
                 .toList();
+    }
+
+    @GetMapping("/pdf")
+    public ResponseEntity<byte[]> fornecedoresPdf(Sessao sessao,
+                                                  @RequestParam(defaultValue = "false") boolean todos,
+                                                  @RequestParam(required = false) Long obraId) {
+        List<Fornecedor> lista = fornecedores.listarFornecedores(sessao, todos, obraId);
+        byte[] pdf = relatorios.fornecedores(lista, sessao.podeVerPix(), sessao.nome());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"fornecedores.pdf\"")
+                .body(pdf);
     }
 
     @PostMapping

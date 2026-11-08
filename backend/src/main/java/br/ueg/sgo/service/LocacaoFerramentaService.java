@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Service
@@ -60,7 +61,8 @@ public class LocacaoFerramentaService {
     public record LocacaoView(Long id, Long fornecedorId, String fornecedorNome,
                               String descricao, BigDecimal quantidade, String unidade,
                               BigDecimal valor, RecorrenciaLocacao recorrencia,
-                              StatusLocacao status, LocalDate dataInicio, LocalDate dataVencimento) {
+                              StatusLocacao status, LocalDate dataInicio, LocalDate dataVencimento,
+                              String criadoEm) {
     }
 
     @Transactional(readOnly = true)
@@ -449,7 +451,10 @@ public class LocacaoFerramentaService {
                 locacao.getFornecedor().getNome(), locacao.getDescricao(),
                 locacao.getQuantidade(), locacao.getUnidade(), locacao.getValor(),
                 locacao.getRecorrencia(), locacao.getStatus(),
-                locacao.getDataInicio(), locacao.getDataVencimento());
+                locacao.getDataInicio(), locacao.getDataVencimento(),
+                locacao.getCriadoEm() == null
+                        ? null
+                        : locacao.getCriadoEm().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
     }
 
     private LocalDate deslocar(LocalDate base, RecorrenciaLocacao recorrencia, int ocorrencias) {

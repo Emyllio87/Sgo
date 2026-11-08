@@ -206,7 +206,7 @@ class CompraTest extends TesteBase {
     }
 
     @Test
-    @DisplayName("CT-IMP-45 - ordem paga não pode ser cancelada")
+    @DisplayName("CT-IMP-45 - cancelar solicitação paga estorna o pagamento e mantém APROVADA")
     void cancelarOrdemPaga() {
         Obra obra = obra("Obra A");
         Sessao almox = almoxarifado(obra);
@@ -218,9 +218,45 @@ class CompraTest extends TesteBase {
         Pagamento pagamento = ordemService.aprovar(gestor, ordem.getId());
         pagamentoService.pagar(financeiro, pagamento.getId());
 
-        assertThatThrownBy(() -> ordemService.cancelar(gestor, ordem.getId()))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessageContaining("já paga");
+        ordemService.cancelar(gestor, ordem.getId());
+
+        assertThat(ordemService.buscarOrdem(gestor, ordem.getId()).getStatus())
+                .isEqualTo(StatusOrdem.APROVADA);
+        assertThat(pagamentoService.listar(financeiro, null, null, obra.getId(), null, null))
+                .singleElement()
+                .satisfies(view -> {
+                    assertThat(view.status()).isEqualTo(StatusPagamento.PENDENTE);
+                    assertThat(view.pagoEm()).isNull();
+                });
+        assertThat(jdbc.queryForObject(
+                "select count(*) from gasto where origem_tipo = 'PAGAMENTO' and origem_id = ?",
+                Integer.class, pagamento.getId())).isZero();
+    }
+
+    @Test
+    @DisplayName("CT-IMP-136 - cancelar solicitação paga devolve o pedido para solicitação gerada")
+    void cancelarSolicitacaoPagaDesfaturaPedido() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Sessao financeiro = financeiro(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+        ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
+                new BigDecimal("1200.00"), null, null);
+        OrdemCompra ordem = ordemService.listarOrdens(almox, obra.getId()).stream()
+                .filter(o -> o.getPedido() != null && o.getPedido().getId().equals(pedido.getId()))
+                .findFirst().orElseThrow();
+        Pagamento pagamento = ordemService.aprovar(financeiro, ordem.getId());
+        pagamentoService.pagar(financeiro, pagamento.getId());
+        assertThat(pedidoService.buscarPedido(almox, pedido.getId()).getStatus())
+                .isEqualTo(StatusPedido.PEDIDO_FATURADO);
+
+        ordemService.cancelar(gestor(obra), ordem.getId());
+
+        assertThat(pedidoService.buscarPedido(almox, pedido.getId()).getStatus())
+                .isEqualTo(StatusPedido.VIROU_ORDEM);
+        assertThat(ordemService.buscarOrdem(almox, ordem.getId()).getStatus())
+                .isEqualTo(StatusOrdem.APROVADA);
     }
 
     @Test

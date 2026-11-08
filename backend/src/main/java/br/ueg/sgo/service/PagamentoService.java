@@ -9,6 +9,7 @@ import br.ueg.sgo.config.Sessao;
 import br.ueg.sgo.model.Diaria;
 import br.ueg.sgo.model.Gasto;
 import br.ueg.sgo.model.OrdemCompra;
+import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.Pagamento;
 import br.ueg.sgo.model.PedidoOrcamento;
 import br.ueg.sgo.model.CategoriaDespesa;
@@ -29,6 +30,7 @@ import br.ueg.sgo.model.TipoDocumento;
 import br.ueg.sgo.repository.DiariaRepository;
 import br.ueg.sgo.repository.GastoRepository;
 import br.ueg.sgo.repository.OrdemRepository;
+import br.ueg.sgo.repository.ObraRepository;
 import br.ueg.sgo.repository.PagamentoRepository;
 import br.ueg.sgo.repository.PedidoRepository;
 import org.springframework.stereotype.Service;
@@ -49,6 +51,7 @@ public class PagamentoService {
     private final LocacaoFerramentaService locacoes;
     private final AcessoService acesso;
     private final AuditoriaService auditoria;
+    private final ObraRepository obras;
 
     public PagamentoService(PagamentoRepository pagamentos,
                             DiariaRepository diarias,
@@ -57,7 +60,8 @@ public class PagamentoService {
                             GastoRepository gastos,
                             LocacaoFerramentaService locacoes,
                             AcessoService acesso,
-                            AuditoriaService auditoria) {
+                            AuditoriaService auditoria,
+                            ObraRepository obras) {
         this.pagamentos = pagamentos;
         this.diarias = diarias;
         this.ordens = ordens;
@@ -66,6 +70,15 @@ public class PagamentoService {
         this.locacoes = locacoes;
         this.acesso = acesso;
         this.auditoria = auditoria;
+        this.obras = obras;
+    }
+
+    @Transactional(readOnly = true)
+    public Obra buscarObra(Sessao sessao, Long obraId) {
+        acesso.exigirAcao(sessao, Permissao.PAGAMENTOS, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.GESTOR);
+        acesso.exigirObra(sessao, obraId);
+        return obras.findById(obraId)
+                .orElseThrow(() -> new NaoEncontradoException("obra não encontrada"));
     }
 
     public record PagamentoView(Long id, Long obraId, TipoPagamento tipo, String favorecido,
@@ -137,6 +150,9 @@ public class PagamentoService {
                     auditoria.registrar("ORDEM", ordem.getId(), "status",
                             anterior, StatusOrdem.CRIADA, sessao.usuarioId());
                 }
+                if (statusAnterior == StatusPagamento.PAGO) {
+                    desfaturarPedido(ordem, sessao);
+                }
             });
         }
 
@@ -152,6 +168,60 @@ public class PagamentoService {
             gastos.deleteAll(gerados);
             gastos.flush();
         }
+    }
+
+    /**
+     * Desfaz o pagamento de uma solicitação ou diária sem excluir o registro:
+     * remove o gasto gerado, devolve diárias/locações ao estado anterior, a
+     * solicitação volta para APROVADA e o pagamento retorna a PENDENTE.
+     */
+    @Transactional
+    public void estornar(Sessao sessao, Long pagamentoId) {
+        Pagamento pagamento = pagamentos.findById(pagamentoId)
+                .orElseThrow(() -> new NaoEncontradoException("pagamento não encontrado"));
+        acesso.exigirObra(sessao, pagamento.getObra().getId());
+
+        if (pagamento.getStatus() != StatusPagamento.PAGO) {
+            throw new RegraNegocioException("pagamento não está pago");
+        }
+
+        excluirGastosDoPagamento(pagamentoId);
+
+        if (pagamento.getTipo() == TipoPagamento.DIARIA) {
+            List<Diaria> vinculadas = diarias.findByPagamentoId(pagamentoId);
+            if (!vinculadas.isEmpty()) {
+                for (Diaria diaria : vinculadas) {
+                    StatusDiaria anterior = diaria.getStatus();
+                    diaria.setStatus(StatusDiaria.ABERTA);
+                    diaria.setPagamento(null);
+                    auditoria.registrar("DIARIA", diaria.getId(), "status",
+                            anterior, StatusDiaria.ABERTA, sessao.usuarioId());
+                }
+                diarias.saveAll(vinculadas);
+                diarias.flush();
+            }
+        } else if (pagamento.getTipo() == TipoPagamento.ORDEM_COMPRA
+                && pagamento.getOrigemId() != null) {
+            ordens.findById(pagamento.getOrigemId()).ifPresent(ordem -> {
+                if (ordem.getLocacao() != null) {
+                    locacoes.estornarPagamento(sessao, ordem.getLocacao().getId());
+                }
+                if (ordem.getStatus() == StatusOrdem.PAGA) {
+                    StatusOrdem anterior = ordem.getStatus();
+                    ordem.setStatus(StatusOrdem.APROVADA);
+                    ordens.save(ordem);
+                    auditoria.registrar("ORDEM", ordem.getId(), "status",
+                            anterior, StatusOrdem.APROVADA, sessao.usuarioId());
+                }
+                desfaturarPedido(ordem, sessao);
+            });
+        }
+
+        pagamento.setStatus(StatusPagamento.PENDENTE);
+        pagamento.setPagoEm(null);
+        pagamentos.save(pagamento);
+        auditoria.registrar("PAGAMENTO", pagamentoId, "status",
+                StatusPagamento.PAGO, StatusPagamento.PENDENTE, sessao.usuarioId());
     }
 
     @Transactional
@@ -253,6 +323,24 @@ public class PagamentoService {
         pedidos.save(pedido);
         auditoria.registrar("PEDIDO", pedido.getId(), "status",
                 anterior, StatusPedido.PEDIDO_FATURADO, sessao.usuarioId());
+    }
+
+    /**
+     * Quando o pagamento da solicitação é estornado, o pedido de orçamento que
+     * a originou deixa de estar faturado e volta para "Solicitação gerada".
+     */
+    private void desfaturarPedido(OrdemCompra ordem, Sessao sessao) {
+        if (ordem.getPedido() == null) {
+            return;
+        }
+        PedidoOrcamento pedido = ordem.getPedido();
+        if (pedido.getStatus() != StatusPedido.PEDIDO_FATURADO) {
+            return;
+        }
+        pedido.setStatus(StatusPedido.VIROU_ORDEM);
+        pedidos.save(pedido);
+        auditoria.registrar("PEDIDO", pedido.getId(), "status",
+                StatusPedido.PEDIDO_FATURADO, StatusPedido.VIROU_ORDEM, sessao.usuarioId());
     }
 
     private Gasto novoGasto(Pagamento pagamento, LocalDate data) {

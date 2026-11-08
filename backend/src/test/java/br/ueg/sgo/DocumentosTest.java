@@ -2,7 +2,9 @@ package br.ueg.sgo;
 
 import br.ueg.sgo.config.Sessao;
 import br.ueg.sgo.model.Fornecedor;
+import br.ueg.sgo.model.Funcionario;
 import br.ueg.sgo.model.Obra;
+import br.ueg.sgo.model.Pagamento;
 import br.ueg.sgo.model.OrdemCompra;
 import br.ueg.sgo.model.Prestacao;
 import br.ueg.sgo.model.PedidoOrcamento;
@@ -269,8 +271,9 @@ class DocumentosTest extends TesteBase {
                 .andExpect(header().string("Content-Type", "application/pdf"))
                 .andReturn().getResponse().getContentAsByteArray();
 
-        assertThat(pdf).hasSizeGreaterThan(500);
-        assertThat(new String(pdf, 0, 4)).isEqualTo("%PDF");
+        String texto = textoDoPdf(pdf);
+        assertThat(texto).contains("Solicitação de Pagamento");
+        assertThat(texto).contains("Data de criação:");
     }
 
     @Test
@@ -289,8 +292,10 @@ class DocumentosTest extends TesteBase {
                 .andExpect(header().string("Content-Type", "application/pdf"))
                 .andReturn().getResponse().getContentAsByteArray();
 
-        assertThat(pdf).hasSizeGreaterThan(500);
-        assertThat(new String(pdf, 0, 4)).isEqualTo("%PDF");
+        String texto = textoDoPdf(pdf);
+        assertThat(texto).contains("Pagamento Diárias");
+        assertThat(texto).contains("Data de criação:");
+        assertThat(texto).contains("Obra A");
     }
 
     @Test
@@ -331,6 +336,236 @@ class DocumentosTest extends TesteBase {
 
         assertThat(pdf).hasSizeGreaterThan(500);
         assertThat(new String(pdf, 0, 4)).isEqualTo("%PDF");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-137 - PDF de ferramentas traz a data de criação no cabeçalho")
+    void pdfFerramentasComDataDeCriacao() throws Exception {
+        Obra obra = obra("Obra A");
+        Usuario almox = usuarioComPerfil(Perfil.ALMOXARIFADO, obra);
+        var ferramenta = ferramentaService.cadastrar(sessao(almox), "Furadeira", "UN", null);
+        ferramentaService.ajustar(sessao(almox), ferramenta.getId(), obra.getId(), 3);
+        jdbc.update("update ferramenta_obra set criado_em = timestamp '2026-03-04 09:15:00'");
+        entrar(almox);
+
+        byte[] pdf = mockMvc.perform(comSessao(
+                        get("/api/obras/{id}/ferramentas/pdf", obra.getId())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+
+        String texto = textoDoPdf(pdf);
+        assertThat(texto).contains("Data de criação: 04/03/2026 às 09:15");
+        assertThat(texto).contains("Obra A");
+        assertThat(texto).contains("Furadeira");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-138 - PDF de locações traz a data de criação no cabeçalho")
+    void pdfLocacoesComDataDeCriacao() throws Exception {
+        Obra obra = obra("Obra A");
+        Usuario gestor = usuarioComPerfil(Perfil.GESTOR, obra);
+        Fornecedor fornecedor = fornecedor("Locadora Central", "11222333000181");
+        var locacao = locacaoFerramentaService.criar(sessao(gestor), obra.getId(),
+                fornecedor.getId(), "Betoneira 400 L", new BigDecimal("1.00"), "UN",
+                new BigDecimal("250.00"), RecorrenciaLocacao.MENSAL,
+                LocalDate.now(), LocalDate.now().plusDays(30));
+        assertThat(locacao.criadoEm()).isNotBlank();
+        jdbc.update("update locacao_ferramenta set criado_em = timestamp '2026-05-06 14:20:00'");
+        entrar(gestor);
+
+        byte[] pdf = mockMvc.perform(comSessao(
+                        get("/api/obras/{id}/locacoes/pdf", obra.getId())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+
+        String texto = textoDoPdf(pdf);
+        assertThat(texto).contains("Data de criação: 06/05/2026 às 14:20");
+        assertThat(texto).contains("Obra A");
+        assertThat(texto).contains("Betoneira 400 L");
+    }
+
+    private String textoDoPdf(byte[] pdf) throws Exception {
+        try (org.apache.pdfbox.pdmodel.PDDocument documento =
+                     org.apache.pdfbox.pdmodel.PDDocument.load(pdf)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(documento);
+        }
+    }
+
+    @Test
+    @DisplayName("CT-IMP-139 - PDF de gastos lista os lançamentos e o total")
+    void pdfGastos() throws Exception {
+        Obra obra = obra("Obra A");
+        Usuario financeiro = usuarioComPerfil(Perfil.FINANCEIRO, obra);
+        Funcionario funcionario = funcionario(obra);
+        diariaService.lancar(sessao(usuarioComPerfil(Perfil.GESTOR, obra)), funcionario.getId(),
+                LocalDate.now().minusDays(1), null, null, "diária teste");
+        Pagamento pagamento = diariaService.fechar(sessao(financeiro), funcionario.getId(),
+                LocalDate.now().minusDays(1), LocalDate.now().minusDays(1));
+        pagamentoService.pagar(sessao(financeiro), pagamento.getId());
+        entrar(financeiro);
+
+        byte[] pdf = mockMvc.perform(comSessao(get("/api/gastos/pdf")
+                        .param("obraId", obra.getId().toString())
+                        .param("categoria", "DIARIA")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        String texto = textoDoPdf(pdf);
+        assertThat(texto).contains("Relatório de Gastos");
+        assertThat(texto).contains("Data de criação:");
+        assertThat(texto).contains("Obra A");
+        assertThat(texto).contains("Diária");
+        assertThat(texto).contains("Total no período: R$ 150,00");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-140 - PDF de fornecedores lista os fornecedores cadastrados")
+    void pdfFornecedores() throws Exception {
+        Obra obra = obra("Obra A");
+        Usuario admin = usuario(Perfil.ADMIN, obra);
+        Fornecedor fornecedor = fornecedor("Locadora Central", "11222333000181");
+        fornecedor.getObras().add(obra);
+        fornecedores.save(fornecedor);
+        jdbc.update("update fornecedor set criado_em = timestamp '2026-02-03 10:45:00'");
+        entrar(admin);
+
+        byte[] pdf = mockMvc.perform(comSessao(get("/api/fornecedores/pdf")
+                        .param("todos", "true")
+                        .param("obraId", obra.getId().toString())))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        String texto = textoDoPdf(pdf);
+        assertThat(texto).contains("Relatório de Fornecedores");
+        assertThat(texto).contains("Data de criação: 03/02/2026 às 10:45");
+        assertThat(texto).contains("Locadora Central");
+        assertThat(texto).contains("11.222.333/0001-81");
+        assertThat(texto).contains("Obra A");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-141 - PDF de funcionários lista os funcionários cadastrados")
+    void pdfFuncionarios() throws Exception {
+        Obra obra = obra("Obra A");
+        Usuario gestor = usuarioComPerfil(Perfil.GESTOR, obra);
+        funcionario(obra);
+        jdbc.update("update funcionario set criado_em = timestamp '2026-04-05 16:10:00'");
+        entrar(gestor);
+
+        byte[] pdf = mockMvc.perform(comSessao(get("/api/funcionarios/pdf")
+                        .param("obraId", obra.getId().toString())
+                        .param("ativos", "false")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        String texto = textoDoPdf(pdf);
+        assertThat(texto).contains("Relatório de Funcionários");
+        assertThat(texto).contains("Data de criação: 05/04/2026 às 16:10");
+        assertThat(texto).contains("Funcionário Obra A");
+        assertThat(texto).contains("529.982.247-25");
+        assertThat(texto).contains("R$ 150,00");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-142 - PDF de usuários lista os usuários cadastrados")
+    void pdfUsuarios() throws Exception {
+        Obra obra = obra("Obra A");
+        Usuario admin = usuario(Perfil.ADMIN, obra);
+        usuarioComPermissoes("conferente@sgo.test",
+                java.util.EnumSet.of(br.ueg.sgo.model.Permissao.GASTOS), obra);
+        jdbc.update("update usuario set criado_em = timestamp '2025-12-01 09:00:00'");
+        jdbc.update("update usuario set criado_em = timestamp '2026-01-15 11:25:00'"
+                + " where email = 'admin@sgo.test'");
+        entrar(admin);
+
+        byte[] pdf = mockMvc.perform(comSessao(get("/api/usuarios/pdf")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        String texto = textoDoPdf(pdf);
+        assertThat(texto).contains("Relatório de Usuários");
+        assertThat(texto).contains("Data de criação: 15/01/2026 às 11:25");
+        assertThat(texto).contains("conferente@sgo.test");        assertThat(texto).contains("Gastos");
+        assertThat(texto).contains("Acesso total");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-143 - PDF de pagamentos realizados traz o favorecido e a data de criação")
+    void pdfPagamentos() throws Exception {
+        Obra obra = obra("Obra A");
+        Usuario financeiro = usuarioComPerfil(Perfil.FINANCEIRO, obra);
+        Funcionario funcionario = funcionario(obra);
+        diariaService.lancar(sessao(usuarioComPerfil(Perfil.GESTOR, obra)), funcionario.getId(),
+                LocalDate.now().minusDays(1), null, null, "diária teste");
+        Pagamento pagamento = diariaService.fechar(sessao(financeiro), funcionario.getId(),
+                LocalDate.now().minusDays(1), LocalDate.now().minusDays(1));
+        pagamentoService.pagar(sessao(financeiro), pagamento.getId());
+        jdbc.update("update pagamento set criado_em = timestamp '2026-06-07 08:30:00'");
+        entrar(financeiro);
+
+        byte[] pdf = mockMvc.perform(comSessao(get("/api/pagamentos/pdf")
+                        .param("obraId", obra.getId().toString())
+                        .param("status", "PAGO")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        String texto = textoDoPdf(pdf);
+        assertThat(texto).contains("Pagamentos Realizados");
+        assertThat(texto).contains("Data de criação: 07/06/2026 às 08:30");
+        assertThat(texto).contains("Obra A");
+        assertThat(texto).contains("Funcionário Obra A");
+        assertThat(texto).contains("Total pago: R$ 150,00");
+        assertThat(texto).doesNotContain("Chave PIX");
+        assertThat(texto).doesNotContain(funcionario.getChavePix());
+    }
+
+    @Test
+    @DisplayName("CT-IMP-144 - cabeçalho dos PDFs não repete o nome da obra")
+    void cabecalhoNaoRepeteObra() throws Exception {
+        Obra obra = obra("Obra Cabecalho");
+        Usuario admin = usuarioComPerfil(Perfil.ADMIN, obra);
+        Funcionario funcionario = funcionario(obra);
+        var ferramenta = ferramentaService.cadastrar(sessao(admin), "Serra", "UN", null);
+        ferramentaService.ajustar(sessao(admin), ferramenta.getId(), obra.getId(), 1);
+        Fornecedor fornecedor = fornecedor("Locadora Cabecalho", "11222333000181");
+        locacaoFerramentaService.criar(sessao(admin), obra.getId(), fornecedor.getId(),
+                "Andaime", new BigDecimal("1.00"), "UN", new BigDecimal("100.00"),
+                RecorrenciaLocacao.MENSAL, LocalDate.now(), LocalDate.now().plusDays(10));
+        diariaService.lancar(sessao(admin), funcionario.getId(), LocalDate.now().minusDays(1),
+                null, BigDecimal.ZERO, null);
+        entrar(admin);
+
+        List<String> caminhos = List.of(
+                "/api/obras/" + obra.getId() + "/ferramentas/pdf",
+                "/api/obras/" + obra.getId() + "/locacoes/pdf",
+                "/api/diarias/abertas/pdf?obraId=" + obra.getId(),
+                "/api/diarias/pdf?obraId=" + obra.getId()
+                        + "&inicio=" + LocalDate.now().minusDays(5)
+                        + "&fim=" + LocalDate.now(),
+                "/api/funcionarios/" + funcionario.getId() + "/diarias/pdf?inicio="
+                        + LocalDate.now().minusDays(5) + "&fim=" + LocalDate.now(),
+                "/api/usuarios/pdf",
+                "/api/gastos/pdf?obraId=" + obra.getId(),
+                "/api/pagamentos/pdf?obraId=" + obra.getId(),
+                "/api/fornecedores/pdf?todos=true&obraId=" + obra.getId());
+
+        for (String url : caminhos) {
+            byte[] pdf = mockMvc.perform(comSessao(get(url)))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsByteArray();
+            String cabecalho = textoDoPdf(pdf).lines()
+                    .limit(6)
+                    .reduce("", (a, b) -> a + " " + b);
+            long ocorrencias = cabecalho.split("Obra Cabecalho", -1).length - 1;
+            assertThat(ocorrencias)
+                    .as("obra duplicada no cabeçalho de " + url)
+                    .isLessThanOrEqualTo(1);
+        }
     }
 
     @Test

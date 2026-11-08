@@ -520,6 +520,35 @@ main h2.h4 {
     max-width: 100%;
 }
 
+/* --------------------------------------------------------- prestações --- */
+
+.prestacao-item {
+    border-left: 4px solid transparent;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.prestacao-item:hover {
+    background-color: #f8fbff;
+}
+
+.prestacao-item.selecionada {
+    border-left-color: var(--sgo-primary);
+    background-color: #f3f8ff;
+}
+
+.prestacao-icone {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    flex: 0 0 auto;
+    border-radius: 0.65rem;
+    background-color: #eaf1ff;
+    color: var(--sgo-primary);
+    font-size: 1.1rem;
+}
+
 /* --------------------------------------------------------- responsivo -- */
 
 @media (max-width: 575.98px) {

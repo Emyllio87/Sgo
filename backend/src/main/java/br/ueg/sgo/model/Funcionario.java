@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "funcionario")
@@ -51,6 +52,9 @@ public class Funcionario {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StatusUsuario status = StatusUsuario.ATIVO;
+
+    @Column(name = "criado_em", nullable = false)
+    private LocalDateTime criadoEm = LocalDateTime.now();
 
     public boolean isAtivo() {
         return status == StatusUsuario.ATIVO;

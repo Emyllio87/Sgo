@@ -2,12 +2,14 @@ package br.ueg.sgo.controller;
 
 import br.ueg.sgo.config.Sessao;
 import br.ueg.sgo.model.Gasto;
+import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.StatusPagamento;
 import br.ueg.sgo.model.TipoPagamento;
 import br.ueg.sgo.service.PagamentoService;
 import br.ueg.sgo.service.ExportacaoService;
 import br.ueg.sgo.service.Pagina;
 import br.ueg.sgo.service.Paginacao;
+import br.ueg.sgo.service.RelatorioService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
@@ -27,10 +29,13 @@ public class PagamentoController {
 
     private final PagamentoService pagamentos;
     private final ExportacaoService exportacao;
+    private final RelatorioService relatorios;
 
-    public PagamentoController(PagamentoService pagamentos, ExportacaoService exportacao) {
+    public PagamentoController(PagamentoService pagamentos, ExportacaoService exportacao,
+                               RelatorioService relatorios) {
         this.pagamentos = pagamentos;
         this.exportacao = exportacao;
+        this.relatorios = relatorios;
     }
 
     @GetMapping("/pagamentos")
@@ -61,6 +66,25 @@ public class PagamentoController {
     @DeleteMapping("/pagamentos/{id}")
     public void excluir(Sessao sessao, @PathVariable Long id) {
         pagamentos.excluir(sessao, id);
+    }
+
+    @GetMapping("/pagamentos/pdf")
+    public ResponseEntity<byte[]> pagamentosPdf(
+            Sessao sessao,
+            @RequestParam(required = false) TipoPagamento tipo,
+            @RequestParam(required = false) StatusPagamento status,
+            @RequestParam(required = false) Long obraId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim) {
+        List<PagamentoService.PagamentoView> lista =
+                pagamentos.listar(sessao, tipo, status, obraId, inicio, fim);
+        Obra obra = obraId == null ? null : pagamentos.buscarObra(sessao, obraId);
+        byte[] pdf = relatorios.pagamentos(lista, obra, tipo, status, inicio, fim, sessao.nome());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"pagamentos.pdf\"")
+                .body(pdf);
     }
 
     @GetMapping(value = "/pagamentos.csv", produces = "text/csv")

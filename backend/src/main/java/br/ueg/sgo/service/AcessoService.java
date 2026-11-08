@@ -57,7 +57,7 @@ public class AcessoService {
 
     public record UsuarioView(Long id, String nome, String email, Perfil perfil,
                               StatusUsuario status, boolean deveTrocarSenha, Set<Long> obras,
-                              Set<Permissao> permissoes) {
+                              Set<Permissao> permissoes, java.time.LocalDateTime criadoEm) {
     }
 
     @Transactional(readOnly = true)
@@ -389,6 +389,6 @@ public class AcessoService {
                 .forEach(obra -> ids.add(obra.getId()));
         return new UsuarioView(usuario.getId(), usuario.getNome(), usuario.getEmail(),
                 usuario.getPerfil(), usuario.getStatus(), usuario.isDeveTrocarSenha(), ids,
-                permissoesEfetivas(usuario));
+                permissoesEfetivas(usuario), usuario.getCriadoEm());
     }
 }

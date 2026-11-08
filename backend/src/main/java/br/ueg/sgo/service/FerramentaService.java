@@ -16,6 +16,7 @@ import br.ueg.sgo.repository.ObraRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,7 +39,7 @@ public class FerramentaService {
     }
 
     public record FerramentaView(Long id, String nome, String unidade, String observacao,
-                                 int quantidadeNaObra) {
+                                 int quantidadeNaObra, String criadoEm) {
     }
 
     @Transactional
@@ -135,8 +136,16 @@ public class FerramentaService {
                     .findFirst()
                     .orElse(0);
 
+            String criadoEm = registros.stream()
+                    .filter(r -> r.getObra().getId().equals(obraId))
+                    .map(FerramentaObra::getCriadoEm)
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst()
+                    .orElse(ferramenta.getCriadoEm())
+                    .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+
             views.add(new FerramentaView(ferramenta.getId(), ferramenta.getNome(),
-                    ferramenta.getUnidade(), ferramenta.getObservacao(), naObra));
+                    ferramenta.getUnidade(), ferramenta.getObservacao(), naObra, criadoEm));
         }
         return views;
     }

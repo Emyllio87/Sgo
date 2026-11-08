@@ -183,18 +183,18 @@ automaticamente.
 
 | Área | Recursos |
 |---|---|
-| Acesso | login com sessão em cookie HttpOnly + CSRF, perfis ADMIN/Usuário, permissões por tela escolhidas no cadastro, troca de senha com política, senha temporária, último ADMIN protegido, escopo por obra |
-| Obras | cadastro, edição, status (ativa/inativa, com reativação), exclusão (bloqueada quando há dados vinculados) e listagem |
-| Funcionários | cadastro com validação de CPF, telefone, inativação (histórico preservado), exclusão (ADMIN, bloqueada quando há diárias), PIX |
-| Fornecedores | cadastro com validação de CPF/CNPJ, contato obrigatório para novos pedidos, vínculo com uma ou mais obras, listagem filtrada pela obra selecionada, inativação, exclusão (ADMIN, bloqueada quando há pedidos/ordens) |
-| Diárias | lançamento individual ou para todos os ativos da obra (com aviso de duplicidade e data não futura), fechamento transacional por período, reabertura (ADMIN) somente se pendente, edição e exclusão (ADMIN) auditadas, histórico de fechadas (pagas ou não) com recálculo de pagamento/gasto na exclusão |
-| Pagamentos | listagem com filtros e data, botão limpar filtro, PIX visível para ADMIN, FINANCEIRO e usuários com a permissão Pagamentos, pagamento idempotente com escolha da data de pagamento em calendário (usada no gasto, sem data futura), gasto com origem única, diárias/ordens marcadas como pagas, exclusão de pagamentos pendentes e pagos (com estorno do gasto e reversão dos status), exportação CSV |
-| Gastos | consulta por obra, categoria e período, com total, exportação CSV |
+| Acesso | login com sessão em cookie HttpOnly + CSRF, perfis ADMIN/Usuário, permissões por tela escolhidas no cadastro, troca de senha com política, senha temporária, último ADMIN protegido, escopo por obra e relatório PDF dos usuários cadastrados, com data de criação no cabeçalho |
+| Obras | cadastro, edição, status (ativa/inativa, com reativação), exclusão (bloqueada quando há dados vinculados) e listagem de todas as obras visíveis, independente da obra selecionada |
+| Funcionários | cadastro com validação de CPF, telefone, inativação (histórico preservado), exclusão (ADMIN, bloqueada quando há diárias), PIX e relatório PDF dos cadastrados, com data de criação no cabeçalho |
+| Fornecedores | cadastro com validação de CPF/CNPJ, contato obrigatório para novos pedidos, vínculo com uma ou mais obras, listagem filtrada pela obra selecionada, inativação, exclusão (ADMIN, bloqueada quando há pedidos/ordens) e relatório PDF dos cadastrados, com data de criação no cabeçalho |
+| Diárias | lançamento individual ou para todos os ativos da obra (com aviso de duplicidade e data não futura), fechamento transacional por período, reabertura (ADMIN) somente se pendente, edição e exclusão (ADMIN) auditadas, histórico de fechadas (pagas ou não) com recálculo de pagamento/gasto na exclusão, relatórios PDF (funcionário, obra e pagamento) com data de criação no cabeçalho |
+| Pagamentos | listagem com filtros e data, botão limpar filtro, PIX visível para ADMIN, FINANCEIRO e usuários com a permissão Pagamentos, pagamento idempotente com escolha da data de pagamento em calendário (usada no gasto, sem data futura), gasto com origem única, diárias/ordens marcadas como pagas, exclusão de pagamentos pendentes e pagos (com estorno do gasto e reversão dos status) e PDF "Pagamentos Realizados" com filtros, data de criação no cabeçalho e sem chave PIX |
+| Gastos | consulta por obra, categoria e período, com total e relatório PDF dos filtros aplicados |
 | Pedidos e Solicitação de Pagamento | pedido de orçamento com itens numerados no PDF, numeração PO, edição (inclusive depois de gerar a solicitação de pagamento, com os itens refletidos na solicitação; bloqueada após o faturamento) e exclusão (também após gerar a solicitação, cancelando a solicitação pendente; bloqueada após o faturamento), cancelamento só de ENVIADO com reativação de pedido cancelado, reativação de solicitação de pagamento cancelada, assunto editável na solicitação e exibido no PDF, conversão em ordem, status "Solicitação Pagamento Gerada" e "Pedido Faturado" quando a solicitação é paga, ordem direta, numeração N.001 com lock pessimista, aprovação gera pagamento pendente, cancelamento remove pagamento pendente, anexo com troca/remoção, foto/miniatura, PDF |
 | Prestação | abertura, edição dos dados enquanto aberta, lançamentos numerados com edição, exclusão com renumeração, categorias personalizadas com criação, edição e remoção, saldo e aviso de estouro na tela (rótulo de crédito/reembolso somente no PDF), fechamento gera um gasto por despesa e bloqueia edição, anexo/foto com miniatura por lançamento |
-| Ferramentas | cadastro único por nome, quantidade por obra |
-| Locação | locação de ferramentas e equipamentos por obra, com fornecedor cadastrado, descrição, quantidade, unidade, valor, recorrência do vencimento (diária, semanal, quinzenal ou mensal), data de início, data de vencimento, status pendente/enviada para pagamento/pago, geração de solicitação de pagamento com os dados do fornecedor, aprovação e pagamento pela tela de pagamentos, atualização automática dos gastos e da próxima locação, botão pagar e encerrar, edição, exclusão e relatório PDF |
-| Relatórios | PDF do pedido, da ordem de compra, das diárias e da prestação de contas no mesmo modelo visual (título centralizado, identificação, dados em rótulo/valor, seções e rodapé com data/hora); CSV (compatível com Excel) de gastos e pagamentos |
+| Ferramentas | cadastro único por nome, quantidade por obra, numeração na lista e no PDF e data de criação no cabeçalho do relatório |
+| Locação | locação de ferramentas e equipamentos por obra, com fornecedor cadastrado, descrição, quantidade, unidade, valor, recorrência do vencimento (diária, semanal, quinzenal ou mensal), data de início, data de vencimento, status pendente/enviada para pagamento/pago, geração de solicitação de pagamento com os dados do fornecedor, aprovação e pagamento pela tela de pagamentos, atualização automática dos gastos e da próxima locação, botão pagar e encerrar, edição, exclusão e relatório PDF com a data de criação no cabeçalho |
+| Relatórios | PDF do pedido, da ordem de compra, da prestação de contas, das diárias (funcionário, obra e pagamento), das ferramentas, das locações, dos gastos, dos pagamentos realizados e dos cadastros (fornecedores, funcionários e usuários), todos com **data de criação no cabeçalho** e a obra informada uma única vez, no mesmo modelo visual (título centralizado, identificação, dados em rótulo/valor, seções e rodapé com data/hora) |
 | WhatsApp | envio do PDF do pedido pela Cloud API quando configurada e link `wa.me` como alternativa, disponível pela API (sem botão na interface) |
 | Auditoria | criação, alteração, anexo, exclusão, mudança de status e pagamento de diária, pedido, ordem, pagamento e prestação |
 | Interface | uma página HTML por tela (painel, diárias, pagamentos, gastos, pedidos e solicitações de pagamento, prestação, ferramentas, locação, obras, fornecedores, funcionários, usuários e configurações), com login separado, layout compartilhado, ícones e botões padronizados; layout verificado em 360 px |
@@ -236,18 +236,18 @@ periodicamente.
 
 ## Testes
 
-`mvn test` executa **206 testes** (18 classes), todos verdes:
+`mvn test` executa **236 testes** (18 classes), todos verdes:
 
 - `MigracaoTest` (4) — schema, tabela de sessão, migrations e seeds do Flyway
 - `AcessoTest` (13) — autenticação, política de senha, último ADMIN, escopo
 - `CadastroTest` (21) — obras (inclusive status e exclusão), funcionários e fornecedores (inclusive exclusão), CPF/CNPJ
 - `DiariaTest` (25) — lançamento, fechamento, reabertura, edição, histórico
 - `PagamentoTest` (15) — gasto, idempotência, data do pagamento, PIX, origem única, exclusão/estorno de pagamentos pendentes e pagos
-- `CompraTest` (32) — pedidos, ordens, aprovação, cancelamento e reativação (pedido e solicitação), assunto, anexo, edição e exclusão após gerar ordem, status faturado após pagamento, concorrência
-- `PrestacaoTest` (21) — numeração, renumeração, saldo, fechamento, reabertura, edição e categorias personalizadas
+- `CompraTest` (34) — pedidos, ordens, aprovação, cancelamento, estorno de solicitação paga e reativação (pedido e solicitação), assunto, anexo, edição e exclusão após gerar ordem, status faturado após pagamento, concorrência
+- `PrestacaoTest` (22) — numeração, renumeração, saldo, fechamento, reabertura, edição, remoção de anexo e categorias personalizadas
 - `FerramentaTest` (6) — cadastro, unicidade, quantidades
 - `ApiTest` (21) — login/cookies, 401 sem sessão, CSRF (403), permissões, PIX, data de pagamento, expiração, 404, 405 e exclusões
-- `DocumentosTest` (14) — upload/download, formatos, tamanho, texto/WhatsApp, PDFs, locações e anexo de lançamento
+- `DocumentosTest` (22) — upload/download, formatos, tamanho, texto/WhatsApp, PDFs (pedido, ordem, diárias, prestação, ferramentas, locações com data de criação, gastos, pagamentos realizados, fornecedores, funcionários e usuários) e anexo de lançamento, sem repetir o nome da obra no cabeçalho
 - `LocacaoFerramentaTest` (12) — cadastro, edição, exclusão, valor, recorrência, status/gastos, solicitação/aprovação/pagamento, geração da próxima locação, encerramento e validações
 - `ConformidadeServiceTest` (9) — PIX, cadastros, usuários, senhas, sessões, relatórios, paginação e auditoria
 - `ExportacaoTest` (4) — CSV de gastos/pagamentos, BOM, permissão, escape

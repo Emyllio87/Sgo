@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -57,6 +58,9 @@ public class Fornecedor {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StatusUsuario status = StatusUsuario.ATIVO;
+
+    @Column(name = "criado_em", nullable = false)
+    private LocalDateTime criadoEm = LocalDateTime.now();
 
     public boolean isAtivo() {
         return status == StatusUsuario.ATIVO;

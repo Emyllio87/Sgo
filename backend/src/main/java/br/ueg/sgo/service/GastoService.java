@@ -3,11 +3,14 @@ package br.ueg.sgo.service;
 import br.ueg.sgo.service.AcessoService;
 
 import br.ueg.sgo.config.Sessao;
+import br.ueg.sgo.exception.NaoEncontradoException;
 import br.ueg.sgo.model.Gasto;
+import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.CategoriaGasto;
 import br.ueg.sgo.model.Perfil;
 import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.repository.GastoRepository;
+import br.ueg.sgo.repository.ObraRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,14 +22,24 @@ import java.util.List;
 public class GastoService {
 
     private final GastoRepository gastos;
+    private final ObraRepository obras;
     private final AcessoService acesso;
 
-    public GastoService(GastoRepository gastos, AcessoService acesso) {
+    public GastoService(GastoRepository gastos, ObraRepository obras, AcessoService acesso) {
         this.gastos = gastos;
+        this.obras = obras;
         this.acesso = acesso;
     }
 
     public record ListaGastos(List<Gasto> itens, BigDecimal total) {
+    }
+
+    @Transactional(readOnly = true)
+    public Obra buscarObra(Sessao sessao, Long obraId) {
+        acesso.exigirAcao(sessao, Permissao.GASTOS, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.GESTOR);
+        acesso.exigirObra(sessao, obraId);
+        return obras.findById(obraId)
+                .orElseThrow(() -> new NaoEncontradoException("obra não encontrada"));
     }
 
     @Transactional(readOnly = true)

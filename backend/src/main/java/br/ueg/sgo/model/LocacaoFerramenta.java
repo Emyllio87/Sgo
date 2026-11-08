@@ -7,6 +7,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "locacao_ferramenta")
@@ -56,4 +57,7 @@ public class LocacaoFerramenta {
 
     @Column(name = "data_vencimento", nullable = false)
     private LocalDate dataVencimento;
+
+    @Column(name = "criado_em", nullable = false)
+    private LocalDateTime criadoEm = LocalDateTime.now();
 }

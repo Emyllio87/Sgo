@@ -28,6 +28,7 @@ import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.service.AcessoService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.context.annotation.Lazy;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -49,6 +50,7 @@ public class OrdemService {
     private final AuditoriaService auditoria;
     private final WhatsappService whatsapp;
     private final RelatorioService relatorios;
+    private final PagamentoService pagamentoService;
 
     public OrdemService(PedidoRepository pedidos,
                         OrdemRepository ordens,
@@ -60,7 +62,8 @@ public class OrdemService {
                         AcessoService acesso,
                         AuditoriaService auditoria,
                         WhatsappService whatsapp,
-                        RelatorioService relatorios) {
+                        RelatorioService relatorios,
+                        @Lazy PagamentoService pagamentoService) {
         this.pedidos = pedidos;
         this.ordens = ordens;
         this.fornecedores = fornecedores;
@@ -72,6 +75,7 @@ public class OrdemService {
         this.auditoria = auditoria;
         this.whatsapp = whatsapp;
         this.relatorios = relatorios;
+        this.pagamentoService = pagamentoService;
     }
 
     @Transactional
@@ -232,6 +236,12 @@ public class OrdemService {
         return pagamento;
     }
 
+    /**
+     * Cancela uma solicitação de pagamento. Quando já está paga, o pagamento é
+     * estornado: o gasto gerado é removido, a solicitação volta para APROVADA
+     * com o pagamento PENDENTE e o pedido de origem volta para VIROU_ORDEM
+     * (deixando de estar faturado).
+     */
     @Transactional
     public void cancelar(Sessao sessao, Long ordemId) {
         acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
@@ -241,7 +251,12 @@ public class OrdemService {
         acesso.exigirObra(sessao, ordem.getObra().getId());
 
         if (ordem.getStatus() == StatusOrdem.PAGA) {
-            throw new RegraNegocioException("ordem já paga não pode ser cancelada");
+            Pagamento pagamento = pagamentos
+                    .findByOrigemTipoAndOrigemId("ORDEM_COMPRA", ordemId)
+                    .orElseThrow(() -> new RegraNegocioException(
+                            "pagamento da solicitação não encontrado"));
+            pagamentoService.estornar(sessao, pagamento.getId());
+            return;
         }
         if (ordem.getStatus() == StatusOrdem.CANCELADA) {
             throw new RegraNegocioException("ordem já cancelada");

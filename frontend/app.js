@@ -492,10 +492,6 @@ async function baixarArquivo(caminho, nome, mensagem = 'Download gerado.') {
     notificar(mensagem);
 }
 
-async function baixarCsv(caminho, nome) {
-    return baixarArquivo(caminho, nome, 'Exportação gerada.');
-}
-
 /* ------------------------------------------------------------ feedback --- */
 
 const ICONES_TOAST = {
@@ -1540,23 +1536,22 @@ $('#btn-limpar-filtro-pagamentos')?.addEventListener('click', () => {
     carregarPagamentos().catch(erro);
 });
 
-$('#exportar-pagamentos')?.addEventListener('click', () => {
+function parametrosPagamentos() {
     const parametros = new URLSearchParams();
     if (estado.obraId) parametros.set('obraId', estado.obraId);
     if ($('#filtro-tipo').value) parametros.set('tipo', $('#filtro-tipo').value);
     if ($('#filtro-status').value) parametros.set('status', $('#filtro-status').value);
     if ($('#filtro-inicio').value) parametros.set('inicio', $('#filtro-inicio').value);
     if ($('#filtro-fim').value) parametros.set('fim', $('#filtro-fim').value);
-    baixarCsv(`/pagamentos.csv?${parametros}`, 'pagamentos.csv').catch(erro);
+    return parametros;
+}
+
+$('#btn-pdf-pagamentos')?.addEventListener('click', () => {
+    abrirPdf(`/pagamentos/pdf?${parametrosPagamentos()}`).catch(erro);
 });
 
 async function carregarPagamentos() {
-    const parametros = new URLSearchParams();
-    if (estado.obraId) parametros.set('obraId', estado.obraId);
-    if ($('#filtro-tipo').value) parametros.set('tipo', $('#filtro-tipo').value);
-    if ($('#filtro-status').value) parametros.set('status', $('#filtro-status').value);
-    if ($('#filtro-inicio').value) parametros.set('inicio', $('#filtro-inicio').value);
-    if ($('#filtro-fim').value) parametros.set('fim', $('#filtro-fim').value);
+    const parametros = parametrosPagamentos();
     parametros.set('pagina', estado.paginas.pagamentos);
     parametros.set('tamanho', 20);
 
@@ -1664,24 +1659,23 @@ $('#form-filtro-gastos')?.addEventListener('submit', (evento) => {
     carregarGastos().catch(erro);
 });
 
-$('#exportar-gastos')?.addEventListener('click', () => {
+function parametrosGastos() {
     const parametros = new URLSearchParams();
     if (estado.obraId) parametros.set('obraId', estado.obraId);
     if ($('#gasto-categoria').value) parametros.set('categoria', $('#gasto-categoria').value);
     if ($('#gasto-inicio').value) parametros.set('inicio', $('#gasto-inicio').value);
     if ($('#gasto-fim').value) parametros.set('fim', $('#gasto-fim').value);
-    baixarCsv(`/gastos.csv?${parametros}`, 'gastos.csv').catch(erro);
+    return parametros;
+}
+
+$('#btn-pdf-gastos')?.addEventListener('click', () => {
+    abrirPdf(`/gastos/pdf?${parametrosGastos()}`).catch(erro);
 });
 
 async function carregarGastos() {
-    const parametros = new URLSearchParams();
-    if (estado.obraId) parametros.set('obraId', estado.obraId);
-    if ($('#gasto-categoria').value) parametros.set('categoria', $('#gasto-categoria').value);
-    if ($('#gasto-inicio').value) parametros.set('inicio', $('#gasto-inicio').value);
-    if ($('#gasto-fim').value) parametros.set('fim', $('#gasto-fim').value);
+    const parametros = parametrosGastos();
     parametros.set('pagina', estado.paginas.gastos);
     parametros.set('tamanho', 20);
-
     const { itens, total, corpo } = await apiPagina(`/gastos?${parametros}`);
     const mostrarObra = exibirObra();
     $('#gastos-total').textContent = fmt(corpo ? corpo.total : 0);
@@ -1963,9 +1957,10 @@ function renderOrdens(ordens) {
                            <i class="bi bi-pencil-square me-1"></i>Editar</button>
                            <button class="btn btn-sm btn-outline-success" data-aprovar="${o.id}">
                            <i class="bi bi-check2-circle me-1"></i>Aprovar</button>` : ''}
-                   ${['CRIADA', 'APROVADA'].includes(o.status)
-                        ? `<button class="btn btn-sm btn-outline-danger" data-cancelar-ordem="${o.id}">
-                         <i class="bi bi-x-octagon me-1"></i>Cancelar</button>` : ''}
+                   ${['CRIADA', 'APROVADA', 'PAGA'].includes(o.status)
+                        ? `<button class="btn btn-sm btn-outline-danger" data-cancelar-ordem="${o.id}"
+                                 data-status="${o.status}">
+                         <i class="bi bi-x-octagon me-1"></i>${o.status === 'PAGA' ? 'Cancelar pagamento' : 'Cancelar'}</button>` : ''}
                    ${o.status !== 'PAGA'
                         ? `<button class="btn btn-sm btn-outline-secondary" data-anexar="${o.id}">
                            <i class="bi bi-paperclip me-1"></i>Anexo</button>
@@ -2173,9 +2168,17 @@ $('#lista-ordens')?.addEventListener('click', async (evento) => {
             await carregarCompras();
         }
         if (cancelar) {
-            if (!confirm('Cancelar esta ordem? O pagamento pendente será removido.')) return;
+            const pago = cancelar.dataset.status === 'PAGA';
+            const mensagem = pago
+                ? 'Cancelar o pagamento desta solicitação? O gasto será estornado, '
+                    + 'a solicitação voltará para APROVADA com o pagamento pendente '
+                    + 'e o pedido de origem deixará de estar faturado.'
+                : 'Cancelar esta ordem? O pagamento pendente será removido.';
+            if (!confirm(mensagem)) return;
             await api(`/ordens/${cancelar.dataset.cancelarOrdem}/cancelar`, { method: 'POST' });
-            notificar('Ordem cancelada.');
+            notificar(pago
+                ? 'Pagamento estornado. A solicitação voltou para APROVADA e o pagamento está pendente.'
+                : 'Ordem cancelada.');
             await carregarCompras();
         }
         if (anexar) {
@@ -2281,6 +2284,11 @@ function mostrarAbaPrestacao(aba) {
     });
 }
 
+$('#btn-nova-prestacao')?.addEventListener('click', () => {
+    mostrarAbaPrestacao('abrir');
+    $('#prestacao-titulo')?.focus();
+});
+
 $('#abas-prestacoes')?.addEventListener('click', (evento) => {
     const botao = evento.target.closest('[data-aba-prestacao]');
     if (botao) {
@@ -2294,7 +2302,8 @@ async function carregarPrestacoes() {
     if (!estado.obraId) {
         $('#lista-prestacoes').innerHTML =
             '<p class="tabela-vazia mb-0">Selecione ou cadastre uma obra.</p>';
-        $('#detalhe-prestacao').innerHTML = '<p class="text-muted mb-0">Selecione uma prestação.</p>';
+        $('#detalhe-prestacao').innerHTML =
+            '<div class="tabela-vazia mb-0">Selecione uma prestação na aba <strong>Prestações</strong> para ver os lançamentos.</div>';
         $('#paginacao-prestacoes').innerHTML = '';
         return;
     }
@@ -2302,23 +2311,38 @@ async function carregarPrestacoes() {
         `/prestacoes?obraId=${estado.obraId}&pagina=${estado.paginas.prestacoes}&tamanho=20`);
     const mostrarObra = exibirObra();
     $('#lista-prestacoes').innerHTML = itens.length === 0
-        ? '<p class="tabela-vazia mb-0">Nenhuma prestação.</p>'
-        : itens.map((p) => `
-            <button class="list-group-item list-group-item-action ${p.id === estado.prestacaoId ? 'active' : ''}"
-                    data-prestacao="${p.id}">
-                <div class="d-flex justify-content-between">
-                    <span>${esc(p.titulo)}</span>
-                    <span class="badge text-bg-${p.status === 'ABERTA' ? 'primary' : 'secondary'}">${p.status}</span>
-                </div>
-                <small>${dataBr(p.dataAbertura)} — recebido ${fmt(p.valorRecebido)}</small>
-                ${mostrarObra ? `<br><small>Obra: ${esc(obraDoRegistro(p))}</small>` : ''}
-            </button>`).join('');
+        ? '<div class="tabela-vazia mb-0">Nenhuma prestação cadastrada. Use <strong>Nova prestação</strong> para começar.</div>'
+        : `<div class="list-group list-group-flush">
+             ${itens.map((p) => {
+                 const aberta = p.status === 'ABERTA';
+                 const selecionada = p.id === estado.prestacaoId ? ' selecionada' : '';
+                 return `
+             <button type="button"
+                     class="list-group-item list-group-item-action prestacao-item d-flex align-items-center gap-3 py-3 w-100 text-start${selecionada}"
+                     data-prestacao="${p.id}">
+               <span class="prestacao-icone"><i class="bi bi-clipboard2-check"></i></span>
+               <span class="flex-grow-1">
+                 <span class="d-flex flex-wrap align-items-center gap-2">
+                   <span class="fw-semibold">${esc(p.titulo)}</span>
+                   <span class="badge text-bg-${aberta ? 'success' : 'secondary'}">${aberta ? 'Aberta' : 'Fechada'}</span>
+                 </span>
+                 <span class="d-flex flex-wrap gap-3 small text-muted mt-1">
+                   <span><i class="bi bi-calendar3 me-1"></i>${dataBr(p.dataAbertura)}</span>
+                   <span><i class="bi bi-wallet2 me-1"></i>Recebido ${fmt(p.valorRecebido)}</span>
+                   ${mostrarObra ? `<span><i class="bi bi-building me-1"></i>${esc(obraDoRegistro(p))}</span>` : ''}
+                 </span>
+               </span>
+               <i class="bi bi-chevron-right text-muted"></i>
+             </button>`;
+             }).join('')}
+           </div>`;
     renderPaginacao('#paginacao-prestacoes', 'prestacoes', total);
 
     if (estado.prestacaoId) {
         await mostrarPrestacao(estado.prestacaoId);
     } else {
-        $('#detalhe-prestacao').innerHTML = '<p class="text-muted mb-0">Selecione uma prestação.</p>';
+        $('#detalhe-prestacao').innerHTML =
+            '<div class="tabela-vazia mb-0">Selecione uma prestação na aba <strong>Prestações</strong> para ver os lançamentos.</div>';
     }
 }
 
@@ -2343,11 +2367,14 @@ async function mostrarPrestacao(id) {
     estado.editando.lancamento = null;
 
     $('#detalhe-prestacao').innerHTML = `
-        <div class="d-flex justify-content-between align-items-start mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
             <div>
-                <h3 class="h5 mb-0">${esc(detalhe.titulo)}</h3>
-                <span class="text-muted small">Aberta em ${dataBr(detalhe.dataAbertura)} — ${detalhe.status}</span>
-                ${exibirObra() ? `<br><span class="text-muted small">Obra: ${esc(obraDoRegistro(detalhe))}</span>` : ''}
+                <h3 class="h5 mb-1">${esc(detalhe.titulo)}</h3>
+                <div class="d-flex flex-wrap align-items-center gap-2 small text-muted">
+                    <span class="badge text-bg-${detalhe.status === 'ABERTA' ? 'success' : 'secondary'}">${detalhe.status}</span>
+                    <span><i class="bi bi-calendar3 me-1"></i>Abertura em ${dataBr(detalhe.dataAbertura)}</span>
+                    ${exibirObra() ? `<span><i class="bi bi-building me-1"></i>${esc(obraDoRegistro(detalhe))}</span>` : ''}
+                </div>
             </div>
             <div class="text-nowrap">
                 <button class="btn btn-sm btn-outline-dark" id="btn-pdf-prestacao">
@@ -2359,20 +2386,32 @@ async function mostrarPrestacao(id) {
         </div>
 
         <div class="row g-2 mb-3">
-            <div class="col-md-4"><div class="border rounded p-2"><div class="small text-muted">Valor recebido</div>
-                <div class="h6 mb-0">${fmt(resumo.recebido)}</div></div></div>
-            <div class="col-md-4"><div class="border rounded p-2"><div class="small text-muted">Total gasto</div>
-                <div class="h6 mb-0">${fmt(resumo.despesas)}</div></div></div>
-            <div class="col-md-4"><div class="border rounded p-2"><div class="small text-muted">${Number(resumo.saldo) < 0 ? 'Valor a Reembolsar' : 'Saldo disponível'}</div>
-                <div class="h6 mb-0">${fmt(Math.abs(Number(resumo.saldo)))}</div></div></div>
+            <div class="col-md-4"><div class="border rounded-3 bg-white p-3 h-100">
+                <div class="d-flex justify-content-between align-items-center small text-muted text-uppercase fw-semibold">
+                    <span>Valor recebido</span><i class="bi bi-wallet2 text-primary"></i></div>
+                <div class="h5 mb-0 mt-1">${fmt(resumo.recebido)}</div></div></div>
+            <div class="col-md-4"><div class="border rounded-3 bg-white p-3 h-100">
+                <div class="d-flex justify-content-between align-items-center small text-muted text-uppercase fw-semibold">
+                    <span>Total gasto</span><i class="bi bi-receipt text-danger"></i></div>
+                <div class="h5 mb-0 mt-1">${fmt(resumo.despesas)}</div></div></div>
+            <div class="col-md-4"><div class="border rounded-3 bg-white p-3 h-100">
+                <div class="d-flex justify-content-between align-items-center small text-muted text-uppercase fw-semibold">
+                    <span>${Number(resumo.saldo) < 0 ? 'Valor a Reembolsar' : 'Saldo disponível'}</span>
+                    <i class="bi ${Number(resumo.saldo) < 0
+                        ? 'bi-arrow-down-circle text-danger'
+                        : 'bi-arrow-up-circle text-success'}"></i></div>
+                <div class="h5 mb-0 mt-1 ${Number(resumo.saldo) < 0 ? 'text-danger' : 'text-success'}">${fmt(Math.abs(Number(resumo.saldo)))}</div></div></div>
         </div>
         ${Number(resumo.saldo) < 0
             ? '<div class="alert alert-warning py-2 small">Atenção: as despesas ultrapassaram o valor recebido.</div>'
             : ''}
 
         ${detalhe.status === 'ABERTA' ? `
-        <div class="card mb-3"><div class="card-body">
-          <h4 class="h6">Dados da prestação</h4>
+        <div class="card mb-3">
+          <div class="card-header bg-white">
+            <h4 class="h6 mb-0"><i class="bi bi-pencil-square me-1"></i>Dados da prestação</h4>
+          </div>
+          <div class="card-body">
           <form id="form-editar-prestacao" class="row g-2 align-items-end">
             <div class="col-md-5">
               <label class="form-label small">Título</label>
@@ -2384,93 +2423,122 @@ async function mostrarPrestacao(id) {
             </div>
             <div class="col-md-2">
               <label class="form-label small">Valor recebido</label>
-              <input type="text" inputmode="decimal" class="form-control form-control-sm"
-                     id="prestacao-edit-valor" data-moeda placeholder="0,00">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text">R$</span>
+                <input type="text" inputmode="decimal" class="form-control"
+                       id="prestacao-edit-valor" data-moeda placeholder="0,00">
+              </div>
             </div>
             <div class="col-md-2 text-end">
               <button class="btn btn-sm btn-primary"><i class="bi bi-check2 me-1"></i>Salvar</button>
             </div>
           </form>
-        </div></div>` : ''}
+          </div>
+        </div>` : ''}
 
-        <div class="table-responsive">
-          <table class="table table-sm">
-            <thead><tr><th>#</th><th>Descrição</th><th>Categoria</th><th>Data</th><th>Valor</th><th>Anexo</th><th class="text-end">Ações</th></tr></thead>
-            <tbody>${detalhe.lancamentos.length === 0 ? vazio(7) : detalhe.lancamentos.map((l) => `
-              <tr>
-                <td>${l.numero}</td>
-                <td>${esc(l.descricao)}</td>
-                <td>${esc(l.categoriaNome || rotuloCategoriaDespesa(l.categoria))}</td>
-                <td>${dataBr(l.data)}</td>
-                <td>${fmt(l.valor)}</td>
-                <td>${l.anexoCaminho
-                    ? (String(l.anexoTipo || '').startsWith('image/')
-                        ? `<a href="/api/prestacoes/${id}/lancamentos/${l.numero}/anexo"
-                              target="_blank" rel="noopener">
-                             <img class="miniatura"
-                                  src="/api/prestacoes/${id}/lancamentos/${l.numero}/anexo"
-                                  alt="Anexo do lançamento ${l.numero}"></a>`
-                        : `<a href="/api/prestacoes/${id}/lancamentos/${l.numero}/anexo"
-                              target="_blank" rel="noopener">ver</a>`)
-                    : '—'}</td>
-                <td class="text-end text-nowrap">
-                  ${detalhe.status === 'ABERTA' ? `
-                    <button class="btn btn-sm btn-outline-secondary" data-editar-lancamento="${l.numero}" data-prestacao="${id}">
-                      <i class="bi bi-pencil-square me-1"></i>Editar</button>
-                    <button class="btn btn-sm btn-outline-secondary" data-anexo-lancamento="${l.numero}" data-prestacao="${id}">
-                      <i class="bi bi-paperclip me-1"></i>Anexo</button>
-                    <button class="btn btn-sm btn-outline-secondary" data-camera-lancamento="${l.numero}" data-prestacao="${id}">
-                      <i class="bi bi-camera me-1"></i>Foto</button>
-                    ${l.anexoCaminho
-                      ? `<button class="btn btn-sm btn-outline-danger" data-remover-anexo-lancamento="${l.numero}"
-                                 data-prestacao="${id}" title="Remover anexo">
-                           <i class="bi bi-x-circle me-1"></i>Remover anexo</button>` : ''}
-                    <button class="btn btn-sm btn-outline-danger" data-excluir-lancamento="${l.numero}" data-prestacao="${id}"
-                            title="Excluir lançamento" aria-label="Excluir lançamento"><i class="bi bi-trash"></i></button>` : ''}
-                </td>
-              </tr>`).join('')}</tbody>
-          </table>
+        <div class="card mb-3">
+          <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h4 class="h6 mb-0"><i class="bi bi-list-check me-1"></i>Lançamentos</h4>
+            <span class="badge text-bg-light border">${detalhe.lancamentos.length}
+              ${detalhe.lancamentos.length === 1 ? 'item' : 'itens'}</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead><tr><th>#</th><th>Descrição</th><th>Categoria</th><th>Data</th><th class="text-end">Valor</th><th>Anexo</th><th class="text-end">Ações</th></tr></thead>
+              <tbody>${detalhe.lancamentos.length === 0
+                  ? vazio(7, 'Nenhum lançamento. Use o formulário abaixo para adicionar a primeira despesa.')
+                  : detalhe.lancamentos.map((l) => `
+                <tr>
+                  <td class="text-muted">${l.numero}</td>
+                  <td class="fw-semibold">${esc(l.descricao)}</td>
+                  <td><span class="badge text-bg-light border fw-normal">${esc(l.categoriaNome || rotuloCategoriaDespesa(l.categoria))}</span></td>
+                  <td class="text-nowrap">${dataBr(l.data)}</td>
+                  <td class="text-end text-nowrap fw-semibold">${fmt(l.valor)}</td>
+                  <td>${l.anexoCaminho
+                      ? (String(l.anexoTipo || '').startsWith('image/')
+                          ? `<a href="/api/prestacoes/${id}/lancamentos/${l.numero}/anexo"
+                                target="_blank" rel="noopener" title="Abrir comprovante">
+                               <img class="miniatura"
+                                    src="/api/prestacoes/${id}/lancamentos/${l.numero}/anexo"
+                                    alt="Anexo do lançamento ${l.numero}"></a>`
+                          : `<a href="/api/prestacoes/${id}/lancamentos/${l.numero}/anexo"
+                                target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary py-0">
+                               <i class="bi bi-file-earmark-text me-1"></i>Ver</a>`)
+                      : '<span class="text-muted">—</span>'}</td>
+                  <td class="text-end">
+                    ${detalhe.status === 'ABERTA' ? `
+                      <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                        <button class="btn btn-sm btn-outline-secondary" data-editar-lancamento="${l.numero}" data-prestacao="${id}"
+                                title="Editar lançamento">
+                          <i class="bi bi-pencil-square me-1"></i>Editar</button>
+                        <button class="btn btn-sm btn-outline-secondary" data-anexo-lancamento="${l.numero}" data-prestacao="${id}"
+                                title="Enviar anexo">
+                          <i class="bi bi-paperclip me-1"></i>Anexo</button>
+                        <button class="btn btn-sm btn-outline-secondary" data-camera-lancamento="${l.numero}" data-prestacao="${id}"
+                                title="Tirar foto do comprovante">
+                          <i class="bi bi-camera me-1"></i>Foto</button>
+                        ${l.anexoCaminho
+                          ? `<button class="btn btn-sm btn-outline-danger" data-remover-anexo-lancamento="${l.numero}"
+                                     data-prestacao="${id}" title="Remover anexo">
+                               <i class="bi bi-x-circle me-1"></i>Remover anexo</button>` : ''}
+                        <button class="btn btn-sm btn-outline-danger" data-excluir-lancamento="${l.numero}" data-prestacao="${id}"
+                                title="Excluir lançamento" aria-label="Excluir lançamento"><i class="bi bi-trash"></i></button>
+                      </div>` : ''}
+                  </td>
+                </tr>`).join('')}</tbody>
+              ${detalhe.lancamentos.length === 0 ? '' : `<tfoot><tr>
+                <th colspan="4" class="text-end">Total das despesas</th>
+                <th class="text-end text-nowrap">${fmt(resumo.despesas)}</th>
+                <th colspan="2"></th>
+              </tr></tfoot>`}
+            </table>
+          </div>
         </div>
 
         ${detalhe.status === 'ABERTA' ? `
-        <hr>
-        <div class="d-flex justify-content-between align-items-center">
-          <h4 class="h6 mb-0" id="titulo-form-lancamento">Nova despesa</h4>
-          ${podeGerenciarCategorias()
-              ? '<button type="button" class="btn btn-sm btn-outline-secondary" id="btn-gerenciar-categorias"><i class="bi bi-tags me-1"></i>Categorias</button>'
-              : ''}
-        </div>
-        <form id="form-lancamento" class="row g-2 align-items-end">
-          <div class="col-md-4">
-            <label class="form-label small">Descrição</label>
-            <input class="form-control form-control-sm" id="lanc-descricao" placeholder="Descrição" required>
+        <div class="card">
+          <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h4 class="h6 mb-0" id="titulo-form-lancamento"><i class="bi bi-plus-circle me-1"></i>Nova despesa</h4>
+            ${podeGerenciarCategorias()
+                ? '<button type="button" class="btn btn-sm btn-outline-secondary" id="btn-gerenciar-categorias"><i class="bi bi-tags me-1"></i>Categorias</button>'
+                : ''}
           </div>
-          <div class="col-md-2">
-            <label class="form-label small">Categoria</label>
-            <select class="form-select form-select-sm" id="lanc-categoria">
-              ${opcoesCategoriaDespesa()}
-            </select>
+          <div class="card-body">
+            <form id="form-lancamento" class="row g-2 align-items-end">
+              <div class="col-12 col-md-5">
+                <label class="form-label small">Descrição</label>
+                <input class="form-control form-control-sm" id="lanc-descricao"
+                       placeholder="Ex.: cimento, passagem, alimentação..." required>
+              </div>
+              <div class="col-6 col-md-3">
+                <label class="form-label small">Categoria</label>
+                <select class="form-select form-select-sm" id="lanc-categoria">
+                  ${opcoesCategoriaDespesa()}
+                </select>
+              </div>
+              <div class="col-6 col-md-2">
+                <label class="form-label small">Data</label>
+                <input type="date" class="form-control form-control-sm" id="lanc-data" required>
+              </div>
+              <div class="col-6 col-md-2">
+                <label class="form-label small">Valor</label>
+                <input type="text" inputmode="decimal" class="form-control form-control-sm" id="lanc-valor"
+                       data-moeda placeholder="0,00" required>
+              </div>
+              <div class="col-12 col-md-8">
+                <label class="form-label small">Cupom (opcional)</label>
+                <input type="file" class="form-control form-control-sm" id="lanc-anexo" accept=".jpg,.jpeg,.png,.pdf">
+                <div class="form-text">Foto ou PDF do comprovante.</div>
+              </div>
+              <div class="col-12 col-md-4 text-end">
+                <button type="button" class="btn btn-sm btn-outline-secondary d-none"
+                        id="btn-cancelar-edicao-lancamento"><i class="bi bi-x-lg me-1"></i>Cancelar</button>
+                <button class="btn btn-sm btn-primary" id="btn-lancamento">
+                  <i class="bi bi-plus-circle me-1"></i>Lançar</button>
+              </div>
+            </form>
           </div>
-          <div class="col-md-2">
-            <label class="form-label small">Data</label>
-            <input type="date" class="form-control form-control-sm" id="lanc-data" required>
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small">Valor</label>
-            <input type="text" inputmode="decimal" class="form-control form-control-sm" id="lanc-valor"
-                   data-moeda placeholder="0,00" required>
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small">Cupom</label>
-            <input type="file" class="form-control form-control-sm" id="lanc-anexo" accept=".jpg,.jpeg,.png,.pdf">
-          </div>
-          <div class="col-12 text-end">
-            <button type="button" class="btn btn-sm btn-outline-secondary d-none"
-                    id="btn-cancelar-edicao-lancamento"><i class="bi bi-x-lg me-1"></i>Cancelar</button>
-            <button class="btn btn-sm btn-primary" id="btn-lancamento">
-              <i class="bi bi-plus-circle me-1"></i>Lançar</button>
-          </div>
-        </form>` : ''}
+        </div>` : ''}
     `;
 
     const pdf = $('#btn-pdf-prestacao');
@@ -2876,9 +2944,10 @@ async function carregarFerramentas() {
     $('#lista-ferramentas').innerHTML = ferramentas.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhuma ferramenta cadastrada.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr><th>Ferramenta</th>${mostrarObra ? '<th>Obra</th>' : ''}<th>Quantidade</th><th>Unidade</th><th>Observação</th><th class="text-end">Ações</th></tr></thead>
-             <tbody>${ferramentas.map((f) => `
+             <thead><tr><th>#</th><th>Ferramenta</th>${mostrarObra ? '<th>Obra</th>' : ''}<th>Quantidade</th><th>Unidade</th><th>Observação</th><th class="text-end">Ações</th></tr></thead>
+             <tbody>${ferramentas.map((f, i) => `
                <tr>
+                 <td>${i + 1}</td>
                  <td>${esc(f.nome)}</td>
                  ${mostrarObra ? `<td>${esc(nomeObra(estado.obraId))}</td>` : ''}
                  <td>${f.quantidadeNaObra}</td>
@@ -3175,10 +3244,9 @@ async function carregarObras() {
         pagina: String(estado.paginas.obras),
         tamanho: '20'
     });
-    if (estado.obraId) parametros.set('obraId', String(estado.obraId));
     const { itens, total } = await apiPagina(`/obras?${parametros}`);
     $('#lista-obras').innerHTML = itens.length === 0
-        ? '<p class="tabela-vazia mb-0">Nenhuma obra selecionada.</p>'
+        ? '<p class="tabela-vazia mb-0">Nenhuma obra cadastrada.</p>'
         : `<table class="table table-sm align-middle">
              <thead><tr><th>Nome</th><th>Endereço</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${itens.map((o) => `
@@ -3292,6 +3360,12 @@ $('#lista-obras')?.addEventListener('click', async (evento) => {
     }
 });
 
+$('#btn-pdf-fornecedores')?.addEventListener('click', () => {
+    const parametros = new URLSearchParams({ todos: 'true' });
+    if (estado.obraId) parametros.set('obraId', String(estado.obraId));
+    abrirPdf(`/fornecedores/pdf?${parametros}`).catch(erro);
+});
+
 async function carregarFornecedores() {
     const parametros = new URLSearchParams({
         todos: 'true',
@@ -3299,8 +3373,7 @@ async function carregarFornecedores() {
         tamanho: '20'
     });
     if (estado.obraId) parametros.set('obraId', String(estado.obraId));
-    const { itens, total } = await apiPagina(`/fornecedores?${parametros}`);
-    const mostrarObra = exibirObra();
+    const { itens, total } = await apiPagina(`/fornecedores?${parametros}`);    const mostrarObra = exibirObra();
     $('#lista-fornecedores').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhum fornecedor para esta obra.</p>'
         : `<table class="table table-sm align-middle">
@@ -3440,14 +3513,19 @@ $('#lista-fornecedores')?.addEventListener('click', async (evento) => {
     }
 });
 
+$('#btn-pdf-funcionarios')?.addEventListener('click', () => {
+    const parametros = new URLSearchParams({ ativos: 'false' });
+    if (estado.obraId) parametros.set('obraId', String(estado.obraId));
+    abrirPdf(`/funcionarios/pdf?${parametros}`).catch(erro);
+});
+
 async function carregarFuncionarios() {
     if (!estado.obraId) {
         $('#lista-funcionarios').innerHTML = podeGerenciar('OBRAS')
             ? '<p class="tabela-vazia mb-0">Cadastre uma obra e selecione-a para ver os funcionários.</p>'
             : '<p class="tabela-vazia mb-0">Nenhuma obra liberada para este usuário. Peça ao administrador para liberar uma obra.</p>';
         return;
-    }
-    const { itens, total } = await apiPagina(
+    }    const { itens, total } = await apiPagina(
         `/obras/${estado.obraId}/funcionarios?ativos=false&pagina=${estado.paginas.funcionarios}&tamanho=20`);
     const mostrarObra = exibirObra();
     $('#lista-funcionarios').innerHTML = itens.length === 0
@@ -3612,6 +3690,12 @@ function aplicarModoAdmin(adminId, permissoesId) {
         if (admin) input.checked = true;
     });
 }
+
+$('#btn-pdf-usuarios')?.addEventListener('click', () => {
+    const parametros = new URLSearchParams();
+    if (estado.obraId) parametros.set('obraId', String(estado.obraId));
+    abrirPdf(`/usuarios/pdf?${parametros}`).catch(erro);
+});
 
 async function carregarUsuarios() {
     if ($('#user-permissoes') && !$('#user-permissoes').children.length) {

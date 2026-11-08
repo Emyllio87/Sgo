@@ -1,16 +1,27 @@
 package br.ueg.sgo.service;
 
 import br.ueg.sgo.model.CategoriaDespesa;
+import br.ueg.sgo.model.CategoriaGasto;
 import br.ueg.sgo.model.Diaria;
+import br.ueg.sgo.model.Fornecedor;
 import br.ueg.sgo.model.Funcionario;
+import br.ueg.sgo.model.Gasto;
 import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.OrdemCompra;
+import br.ueg.sgo.model.OrigemGasto;
 import br.ueg.sgo.model.PedidoItem;
 import br.ueg.sgo.model.PedidoOrcamento;
+import br.ueg.sgo.model.Perfil;
+import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.model.Prestacao;
 import br.ueg.sgo.model.PrestacaoLancamento;
 import br.ueg.sgo.model.RecorrenciaLocacao;
 import br.ueg.sgo.model.StatusLocacao;
+import br.ueg.sgo.model.StatusPagamento;
+import br.ueg.sgo.model.StatusUsuario;
+import br.ueg.sgo.model.TipoDocumento;
+import br.ueg.sgo.model.TipoPagamento;
+import br.ueg.sgo.repository.ObraRepository;
 import com.lowagie.text.Chunk;
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
@@ -41,9 +52,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Relatórios em PDF (RF44/RF45). Todos os documentos seguem o mesmo modelo
@@ -86,9 +100,11 @@ public class RelatorioService {
     }
 
     private final AnexoService anexos;
+    private final ObraRepository obras;
 
-    public RelatorioService(AnexoService anexos) {
+    public RelatorioService(AnexoService anexos, ObraRepository obras) {
         this.anexos = anexos;
+        this.obras = obras;
     }
 
     public byte[] ordemCompra(OrdemCompra ordem) {
@@ -147,7 +163,11 @@ public class RelatorioService {
     public byte[] prestacao(Prestacao prestacao, PrestacaoService.Resumo resumo, String usuario) {
         ByteArrayOutputStream saida = new ByteArrayOutputStream();
         Document documento = iniciar(saida, usuario, "Relatório de Prestação de Contas",
-                prestacao.getTitulo());
+                prestacao.getTitulo(),
+                prestacao.getObra() == null ? null : prestacao.getObra().getNome(),
+                prestacao.getDataAbertura() == null
+                        ? prestacao.getCriadoEm()
+                        : prestacao.getDataAbertura().atStartOfDay());
 
         secao(documento, "Resumo Financeiro");
         boolean reembolso = resumo.saldo().signum() < 0;
@@ -184,7 +204,9 @@ public class RelatorioService {
                           LocalDate inicio, LocalDate fim, String usuario) {
         ByteArrayOutputStream saida = new ByteArrayOutputStream();
         Document documento = iniciar(saida, usuario, "Diárias do Funcionário",
-                "Período: " + inicio.format(DATA) + " a " + fim.format(DATA));
+                "Obra: " + funcionario.getObra().getNome()
+                        + " - Período: " + inicio.format(DATA) + " a " + fim.format(DATA),
+                funcionario.getObra().getNome(), dataCriacaoDiarias(diarias));
 
         secao(documento, "Dados do Funcionário");
         List<Campo> campos = new ArrayList<>();
@@ -227,7 +249,7 @@ public class RelatorioService {
                                 LocalDate inicio, LocalDate fim, String usuario) {
         ByteArrayOutputStream saida = new ByteArrayOutputStream();
         Document documento = iniciar(saida, usuario, "Diárias da Obra",
-                "Obra: " + obra.getNome());
+                "Obra: " + obra.getNome(), obra.getNome(), dataCriacaoDiarias(diarias));
 
         secao(documento, "Dados da Obra");
         camposCompactos(documento, List.of(
@@ -278,7 +300,8 @@ public class RelatorioService {
                     : inicio.format(DATA) + " a " + fim.format(DATA);
 
         Document documento = iniciar(saida, usuario, "Pagamento Diárias",
-                "Período: " + periodo, false);
+                "Obra: " + obra.getNome() + " - Período: " + periodo,
+                obra.getNome(), dataCriacaoDiarias(diarias), false);
 
         record ResumoFuncionario(Funcionario funcionario, BigDecimal total, long quantidade) {
         }
@@ -344,12 +367,13 @@ public class RelatorioService {
                               String usuario) {
         ByteArrayOutputStream saida = new ByteArrayOutputStream();
         Document documento = iniciar(saida, usuario, "Relatório de Ferramentas",
-                "Obra: " + obra.getNome());
-
+                "Obra: " + obra.getNome(), obra.getNome(), dataCriacao(ferramentas));
         secao(documento, "Ferramentas", Element.ALIGN_CENTER);
         List<String[]> linhas = new ArrayList<>();
+        int numero = 1;
         for (FerramentaService.FerramentaView ferramenta : ferramentas) {
             linhas.add(new String[]{
+                    String.valueOf(numero++),
                     ferramenta.nome(),
                     String.valueOf(ferramenta.quantidadeNaObra()),
                     valor(ferramenta.unidade()),
@@ -357,8 +381,8 @@ public class RelatorioService {
             });
         }
         tabela(documento,
-                new String[]{"Ferramenta", "Quantidade", "Unidade", "Observação"},
-                new float[]{0.40f, 0.14f, 0.14f, 0.32f},
+                new String[]{"#", "Ferramenta", "Quantidade", "Unidade", "Observação"},
+                new float[]{0.06f, 0.36f, 0.14f, 0.12f, 0.32f},
                 linhas);
 
         documento.close();
@@ -369,7 +393,8 @@ public class RelatorioService {
                            String usuario) {
         ByteArrayOutputStream saida = new ByteArrayOutputStream();
         Document documento = iniciar(saida, usuario,
-                "Locação de Ferramentas e Equipamentos", "Obra: " + obra.getNome());
+                "Locação de Ferramentas e Equipamentos", "Obra: " + obra.getNome(),
+                obra.getNome(), dataCriacao(locacoes));
 
         secao(documento, "Locações", Element.ALIGN_CENTER);
         List<String[]> linhas = new ArrayList<>();
@@ -450,6 +475,257 @@ public class RelatorioService {
         return saida.toByteArray();
     }
 
+    /**
+     * Listagem dos gastos com os mesmos filtros da tela (obra, categoria e
+     * período), exibindo o total do período no rodapé do documento.
+     */
+    public byte[] gastos(List<Gasto> gastos, BigDecimal total, Obra obra,
+                         CategoriaGasto categoria, LocalDate inicio, LocalDate fim,
+                         String usuario) {
+        ByteArrayOutputStream saida = new ByteArrayOutputStream();
+        String obraNome = obra == null ? null : obra.getNome();
+        Document documento = iniciar(saida, usuario, "Relatório de Gastos",
+                "Obra: " + (obraNome == null ? "Todas as obras" : obraNome)
+                        + " - Categoria: " + rotuloCategoriaGasto(categoria),
+                obraNome, dataCriacaoGastos(gastos));
+
+        secao(documento, "Filtros");
+        camposCompactos(documento, List.of(
+                new Campo("Obra", obraNome == null ? "Todas as obras" : obraNome),
+                new Campo("Categoria", rotuloCategoriaGasto(categoria)),
+                new Campo("Período", periodo(inicio, fim)),
+                new Campo("Quantidade de gastos", String.valueOf(gastos.size()))
+        ));
+
+        secao(documento, "Gastos", Element.ALIGN_CENTER);
+        List<String[]> linhas = new ArrayList<>();
+        for (Gasto gasto : gastos) {
+            linhas.add(new String[]{
+                    data(gasto.getData()),
+                    gasto.getObra().getNome(),
+                    gasto.getDescricao(),
+                    valor(gasto.getFornecedorNome()),
+                    rotuloCategoriaGasto(gasto.getCategoria()),
+                    rotuloOrigemGasto(gasto.getOrigemTipo()),
+                    MOEDA.format(gasto.getValor())
+            });
+        }
+        tabela(documento,
+                new String[]{"Data", "Obra", "Descrição", "Fornecedor", "Categoria",
+                        "Origem", "Valor"},
+                new float[]{0.11f, 0.19f, 0.27f, 0.16f, 0.11f, 0.08f, 0.08f},
+                linhas);
+
+        Paragraph valorTotal = new Paragraph(
+                "Total no período: R$ " + MOEDA.format(total), FONTE_VALOR);
+        valorTotal.setAlignment(Element.ALIGN_RIGHT);
+        valorTotal.setSpacingBefore(8);
+        valorTotal.setSpacingAfter(4);
+        documento.add(valorTotal);
+
+        documento.close();
+        return saida.toByteArray();
+    }
+
+    /**
+     * Listagem dos fornecedores cadastrados, com dados de contato, chave PIX
+     * (quando o usuário pode vê-la) e obras liberadas.
+     */
+    public byte[] fornecedores(List<Fornecedor> fornecedores, boolean mostrarPix,
+                               String usuario) {
+        ByteArrayOutputStream saida = new ByteArrayOutputStream();
+        Document documento = iniciar(saida, usuario, "Relatório de Fornecedores",
+                "Fornecedores cadastrados", null,
+                dataCriacaoRegistros(fornecedores.stream()
+                        .map(Fornecedor::getCriadoEm).toList()));
+
+        secao(documento, "Fornecedores", Element.ALIGN_CENTER);
+        List<String[]> linhas = new ArrayList<>();
+        List<String[]> linhasPix = new ArrayList<>();
+        for (Fornecedor fornecedor : fornecedores) {
+            linhas.add(new String[]{
+                    fornecedor.getNome(),
+                    fornecedor.getTipoDocumento() + " "
+                            + documentoComMascara(fornecedor.getTipoDocumento(),
+                                    fornecedor.getDocumento()),
+                    valor(fornecedor.getContato()),
+                    valor(fornecedor.getTelefone()),
+                    valor(fornecedor.getEmail()),
+                    valor(fornecedor.getStatus() == null ? null
+                            : rotuloStatus(fornecedor.getStatus())),
+                    obrasDoFornecedor(fornecedor)
+            });
+            if (mostrarPix) {
+                linhasPix.add(new String[]{
+                        fornecedor.getNome(),
+                        rotuloTipoPix(fornecedor.getTipoChavePix()),
+                        valor(fornecedor.getChavePix())
+                });
+            }
+        }
+        tabela(documento,
+                new String[]{"Fornecedor", "CNPJ/CPF", "Contato", "Telefone", "E-mail",
+                        "Status", "Obras"},
+                new float[]{0.20f, 0.17f, 0.13f, 0.13f, 0.17f, 0.08f, 0.12f},
+                linhas);
+
+        if (mostrarPix) {
+            secao(documento, "Chaves PIX", Element.ALIGN_CENTER);
+            tabela(documento,
+                    new String[]{"Fornecedor", "Tipo chave PIX", "Chave PIX"},
+                    new float[]{0.36f, 0.20f, 0.44f},
+                    linhasPix);
+        }
+
+        documento.close();
+        return saida.toByteArray();
+    }
+
+    /**
+     * Listagem dos funcionários cadastrados de uma ou de mais obras.
+     */
+    public byte[] funcionarios(List<Funcionario> funcionarios, boolean mostrarPix,
+                               String obra, String usuario) {
+        ByteArrayOutputStream saida = new ByteArrayOutputStream();
+        Document documento = iniciar(saida, usuario, "Relatório de Funcionários",
+                "Obra: " + (obra == null ? "Todas as obras" : obra), obra,
+                dataCriacaoRegistros(funcionarios.stream()
+                        .map(Funcionario::getCriadoEm).toList()));
+
+        secao(documento, "Funcionários", Element.ALIGN_CENTER);
+        List<String[]> linhas = new ArrayList<>();
+        List<String[]> linhasPix = new ArrayList<>();
+        for (Funcionario funcionario : funcionarios) {
+            linhas.add(new String[]{
+                    funcionario.getNome(),
+                    documentoComMascara(TipoDocumento.CPF, funcionario.getCpf()),
+                    funcionario.getObra().getNome(),
+                    valor(funcionario.getFuncao()),
+                    valor(funcionario.getTelefone()),
+                    funcionario.getValorDiaria() == null
+                            ? "—" : "R$ " + MOEDA.format(funcionario.getValorDiaria()),
+                    valor(funcionario.getStatus() == null ? null
+                            : rotuloStatus(funcionario.getStatus()))
+            });
+            if (mostrarPix) {
+                linhasPix.add(new String[]{
+                        funcionario.getNome(),
+                        rotuloTipoPix(funcionario.getTipoChavePix()),
+                        valor(funcionario.getChavePix())
+                });
+            }
+        }
+        tabela(documento,
+                new String[]{"Funcionário", "CPF", "Obra", "Função", "Telefone",
+                        "Diária", "Status"},
+                new float[]{0.22f, 0.15f, 0.18f, 0.14f, 0.13f, 0.11f, 0.07f},
+                linhas);
+
+        if (mostrarPix) {
+            secao(documento, "Chaves PIX", Element.ALIGN_CENTER);
+            tabela(documento,
+                    new String[]{"Funcionário", "Tipo chave PIX", "Chave PIX"},
+                    new float[]{0.36f, 0.20f, 0.44f},
+                    linhasPix);
+        }
+
+        documento.close();
+        return saida.toByteArray();
+    }
+
+    /**
+     * Listagem dos usuários cadastrados, com perfil, status, permissões e obras.
+     */
+    public byte[] usuarios(List<AcessoService.UsuarioView> usuarios, String usuario) {
+        ByteArrayOutputStream saida = new ByteArrayOutputStream();
+        Document documento = iniciar(saida, usuario, "Relatório de Usuários",
+                "Usuários cadastrados", null,
+                dataCriacaoRegistros(usuarios.stream()
+                        .map(AcessoService.UsuarioView::criadoEm).toList()));
+
+        secao(documento, "Usuários", Element.ALIGN_CENTER);
+        List<String[]> linhas = new ArrayList<>();
+        for (AcessoService.UsuarioView usuarioView : usuarios) {
+            linhas.add(new String[]{
+                    usuarioView.nome(),
+                    usuarioView.email(),
+                    usuarioView.perfil() == Perfil.ADMIN
+                            ? "Admin. total" : "Usuário",
+                    usuarioView.perfil() == Perfil.ADMIN
+                            ? "Acesso total" : rotulosPermissoes(usuarioView.permissoes()),
+                    obrasUsuario(usuarioView.obras()),
+                    usuarioView.status() == null ? "—" : rotuloStatus(usuarioView.status())
+            });
+        }
+        tabela(documento,
+                new String[]{"Nome", "E-mail", "Perfil", "Permissões", "Obras", "Status"},
+                new float[]{0.22f, 0.27f, 0.11f, 0.26f, 0.09f, 0.05f},
+                linhas);
+
+        documento.close();
+        return saida.toByteArray();
+    }
+
+    /**
+     * Listagem dos pagamentos com os mesmos filtros da tela. O cabeçalho
+     * mostra a data de criação do pagamento mais recente listado.
+     */
+    public byte[] pagamentos(List<PagamentoService.PagamentoView> pagamentos, Obra obra,
+                             TipoPagamento tipo, StatusPagamento status,
+                             LocalDate inicio, LocalDate fim, String usuario) {
+        ByteArrayOutputStream saida = new ByteArrayOutputStream();
+        String obraNome = obra == null ? null : obra.getNome();
+        Document documento = iniciar(saida, usuario, "Pagamentos Realizados",
+                "Obra: " + (obraNome == null ? "Todas as obras" : obraNome),
+                obraNome, dataCriacaoPagamentos(pagamentos));
+
+        secao(documento, "Filtros");
+        camposCompactos(documento, List.of(
+                new Campo("Obra", obraNome == null ? "Todas as obras" : obraNome),
+                new Campo("Tipo", rotuloTipoPagamento(tipo)),
+                new Campo("Status", rotuloStatusPagamento(status)),
+                new Campo("Período de pagamento", periodo(inicio, fim))
+        ));
+
+        secao(documento, "Pagamentos", Element.ALIGN_CENTER);
+        List<String[]> linhas = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (PagamentoService.PagamentoView pagamento : pagamentos) {
+            boolean pago = pagamento.status() == StatusPagamento.PAGO;
+            if (pago) {
+                total = total.add(pagamento.valor());
+            }
+            linhas.add(new String[]{
+                    pagamento.favorecido(),
+                    rotuloTipoPagamento(pagamento.tipo()),
+                    pagamento.obraId() == null ? "—" : nomeObra(pagamento.obraId()),
+                    pagamento.periodoInicio() == null
+                            ? "—"
+                            : data(pagamento.periodoInicio()) + " a " + data(pagamento.periodoFim()),
+                    pagamento.pagoEm() == null
+                            ? dataHora(pagamento.criadoEm())
+                            : dataHora(pagamento.pagoEm()),
+                    "R$ " + MOEDA.format(pagamento.valor()),
+                    rotuloStatusPagamento(pagamento.status())
+            });
+        }
+        tabela(documento,
+                new String[]{"Favorecido", "Tipo", "Obra", "Período", "Data pagamento",
+                        "Valor", "Status"},
+                new float[]{0.24f, 0.13f, 0.15f, 0.18f, 0.13f, 0.10f, 0.07f},
+                linhas);
+
+        Paragraph valorTotal = new Paragraph(
+                "Total pago: R$ " + MOEDA.format(total), FONTE_VALOR);
+        valorTotal.setAlignment(Element.ALIGN_RIGHT);
+        valorTotal.setSpacingBefore(8);
+        valorTotal.setSpacingAfter(4);
+        documento.add(valorTotal);
+
+        documento.close();
+        return saida.toByteArray();
+    }
+
     private Document iniciar(ByteArrayOutputStream saida, String usuario,
                              String titulo, String subtitulo) {
         return iniciar(saida, usuario, titulo, subtitulo, true);
@@ -499,7 +775,8 @@ public class RelatorioService {
             documento.add(paragrafoSubtitulo);
         }
 
-        if (obra != null && !obra.isBlank()) {
+        if (obra != null && !obra.isBlank()
+                && (subtitulo == null || !subtitulo.contains(obra))) {
             Paragraph paragrafoObra = new Paragraph(obra, FONTE_GERADO);
             paragrafoObra.setAlignment(Element.ALIGN_CENTER);
             paragrafoObra.setSpacingAfter(0);
@@ -823,6 +1100,34 @@ public class RelatorioService {
         return valor == null ? "—" : valor.format(DATA_HORA);
     }
 
+    /**
+     * Data de criação mais recente entre os itens listados. Nos relatórios por
+     * obra (ferramentas e locações), o cabeçalho mostra quando o registro mais
+     * recente do documento foi criado; sem itens, usa o momento da emissão.
+     */
+    private LocalDateTime dataCriacao(List<?> itens) {
+        if (itens == null || itens.isEmpty()) {
+            return LocalDateTime.now();
+        }
+        List<LocalDateTime> datas = new ArrayList<>();
+        for (Object item : itens) {
+            String texto = null;
+            if (item instanceof FerramentaService.FerramentaView ferramenta) {
+                texto = ferramenta.criadoEm();
+            } else if (item instanceof LocacaoFerramentaService.LocacaoView locacao) {
+                texto = locacao.criadoEm();
+            }
+            if (texto != null && !texto.isBlank()) {
+                try {
+                    datas.add(LocalDateTime.parse(texto));
+                } catch (RuntimeException ignorada) {
+                    // Data inválida não impede a emissão do relatório.
+                }
+            }
+        }
+        return datas.stream().max(Comparator.naturalOrder()).orElseGet(LocalDateTime::now);
+    }
+
     private String data(LocalDate valor) {
         return valor == null ? "—" : valor.format(DATA);
     }
@@ -939,6 +1244,153 @@ public class RelatorioService {
                     anexos.resolver(lancamento.getAnexoCaminho()), 120));
         }
         return null;
+    }
+
+    private String rotuloCategoriaGasto(CategoriaGasto categoria) {
+        if (categoria == null) {
+            return "—";
+        }
+        return switch (categoria) {
+            case DIARIA -> "Diária";
+            case COMPRA -> "Compra";
+            case ALIMENTACAO -> "Alimentação";
+            case TRANSPORTE -> "Transporte";
+            case MATERIAL -> "Material";
+            case SERVICO -> "Serviço";
+            case OUTRO -> "Outro";
+            case LOCACAO -> "Locação";
+        };
+    }
+
+    private String rotuloOrigemGasto(OrigemGasto origem) {
+        if (origem == null) {
+            return "—";
+        }
+        return switch (origem) {
+            case PAGAMENTO -> "Pagamento";
+            case LANCAMENTO -> "Lançamento";
+            case LOCACAO -> "Locação";
+        };
+    }
+
+    private LocalDateTime dataCriacaoRegistros(List<LocalDateTime> datas) {
+        return datas.stream()
+                .filter(java.util.Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElseGet(LocalDateTime::now);
+    }
+
+    private LocalDateTime dataCriacaoDiarias(List<Diaria> diarias) {
+        return dataCriacaoRegistros(diarias.stream()
+                .map(Diaria::getCriadoEm)
+                .toList());
+    }
+
+    /**
+     * Gastos não guardam a data de criação do registro; a data da despesa é a
+     * mais próxima disso, então o cabeçalho usa a mais recente do período.
+     */
+    private LocalDateTime dataCriacaoGastos(List<Gasto> gastos) {
+        return gastos.stream()
+                .map(Gasto::getData)
+                .filter(java.util.Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .map(LocalDate::atStartOfDay)
+                .orElseGet(LocalDateTime::now);
+    }
+
+    private LocalDateTime dataCriacaoPagamentos(
+            List<PagamentoService.PagamentoView> pagamentos) {
+        return dataCriacaoRegistros(pagamentos.stream()
+                .map(PagamentoService.PagamentoView::criadoEm)
+                .toList());
+    }
+
+    private String nomeObra(Long obraId) {
+        return obras.findById(obraId).map(Obra::getNome).orElse("—");
+    }
+
+    private String rotuloTipoPagamento(TipoPagamento tipo) {
+        if (tipo == null) {
+            return "Todos";
+        }
+        return switch (tipo) {
+            case DIARIA -> "Diária";
+            case ORDEM_COMPRA -> "Ordem de compra";
+        };
+    }
+
+    private String rotuloStatusPagamento(StatusPagamento status) {
+        if (status == null) {
+            return "Todos";
+        }
+        return status == StatusPagamento.PAGO ? "Pago" : "Pendente";
+    }
+
+    private String periodo(LocalDate inicio, LocalDate fim) {
+        if (inicio == null && fim == null) {
+            return "Todo o período";
+        }
+        if (inicio == null) {
+            return "Até " + fim.format(DATA);
+        }
+        if (fim == null) {
+            return "A partir de " + inicio.format(DATA);
+        }
+        return inicio.format(DATA) + " a " + fim.format(DATA);
+    }
+
+    private String rotuloStatus(StatusUsuario status) {
+        return status == StatusUsuario.ATIVO ? "Ativo" : "Inativo";
+    }
+
+    private String rotulosPermissoes(Set<Permissao> permissoes) {
+        if (permissoes == null || permissoes.isEmpty()) {
+            return "Sem acesso";
+        }
+        return permissoes.stream()
+                .map(Permissao::getRotulo)
+                .sorted()
+                .collect(Collectors.joining(", "));
+    }
+
+    private String obrasUsuario(Set<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return "—";
+        }
+        return obrasPorId(ids);
+    }
+
+    private String obrasDoFornecedor(Fornecedor fornecedor) {
+        Set<Long> ids = fornecedor.getObras().stream()
+                .map(Obra::getId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return ids.isEmpty() ? "—" : obrasPorId(ids);
+    }
+
+    private String obrasPorId(Set<Long> ids) {
+        List<String> nomes = obras.findAll().stream()
+                .filter(obra -> ids.contains(obra.getId()))
+                .map(Obra::getNome)
+                .sorted()
+                .toList();
+        return nomes.isEmpty() ? "—" : String.join(", ", nomes);
+    }
+
+    private String documentoComMascara(TipoDocumento tipo, String documento) {
+        if (documento == null || documento.isBlank()) {
+            return "—";
+        }
+        if (tipo == TipoDocumento.CPF && documento.length() == 11) {
+            return documento.substring(0, 3) + "." + documento.substring(3, 6) + "."
+                    + documento.substring(6, 9) + "-" + documento.substring(9);
+        }
+        if (tipo == TipoDocumento.CNPJ && documento.length() == 14) {
+            return documento.substring(0, 2) + "." + documento.substring(2, 5) + "."
+                    + documento.substring(5, 8) + "/" + documento.substring(8, 12) + "-"
+                    + documento.substring(12);
+        }
+        return documento;
     }
 
     private String rotuloTipoPix(String tipo) {

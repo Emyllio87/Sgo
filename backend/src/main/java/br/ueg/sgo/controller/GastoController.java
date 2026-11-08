@@ -2,9 +2,11 @@ package br.ueg.sgo.controller;
 
 import br.ueg.sgo.config.Sessao;
 import br.ueg.sgo.model.Gasto;
+import br.ueg.sgo.model.Obra;
 import br.ueg.sgo.model.CategoriaGasto;
 import br.ueg.sgo.service.GastoService;
 import br.ueg.sgo.service.ExportacaoService;
+import br.ueg.sgo.service.RelatorioService;
 import br.ueg.sgo.service.Pagina;
 import br.ueg.sgo.service.Paginacao;
 import jakarta.servlet.http.HttpServletResponse;
@@ -25,10 +27,13 @@ public class GastoController {
 
     private final GastoService gastos;
     private final ExportacaoService exportacao;
+    private final RelatorioService relatorios;
 
-    public GastoController(GastoService gastos, ExportacaoService exportacao) {
+    public GastoController(GastoService gastos, ExportacaoService exportacao,
+                           RelatorioService relatorios) {
         this.gastos = gastos;
         this.exportacao = exportacao;
+        this.relatorios = relatorios;
     }
 
     @GetMapping("/gastos")
@@ -47,6 +52,20 @@ public class GastoController {
         return new GastoService.ListaGastos(resultado.itens(), lista.total());
     }
 
+    @GetMapping("/gastos/pdf")
+    public ResponseEntity<byte[]> gastosPdf(
+            Sessao sessao,
+            @RequestParam(required = false) Long obraId,
+            @RequestParam(required = false) CategoriaGasto categoria,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim) {
+        GastoService.ListaGastos lista = gastos.listar(sessao, obraId, categoria, inicio, fim);
+        Obra obra = obraId == null ? null : gastos.buscarObra(sessao, obraId);
+        byte[] pdf = relatorios.gastos(lista.itens(), lista.total(), obra, categoria,
+                inicio, fim, sessao.nome());
+        return pdf(pdf, "gastos.pdf");
+    }
+
     @GetMapping(value = "/gastos.csv", produces = "text/csv")
     public ResponseEntity<byte[]> gastosCsv(
             Sessao sessao,
@@ -63,5 +82,13 @@ public class GastoController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + arquivo.nome() + "\"")
                 .body(arquivo.bytes());
+    }
+
+    private ResponseEntity<byte[]> pdf(byte[] conteudo, String nome) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"" + nome + "\"")
+                .body(conteudo);
     }
 }
