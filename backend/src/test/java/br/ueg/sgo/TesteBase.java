@@ -42,7 +42,6 @@ import br.ueg.sgo.service.Paginacao;
 import br.ueg.sgo.service.Pagina;
 import br.ueg.sgo.service.PixValidator;
 import br.ueg.sgo.service.RelatorioService;
-import br.ueg.sgo.service.WhatsappService;
 import br.ueg.sgo.service.ObraService;
 import br.ueg.sgo.service.FuncionarioService;
 import br.ueg.sgo.service.FornecedorService;

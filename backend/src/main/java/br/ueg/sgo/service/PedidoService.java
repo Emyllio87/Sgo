@@ -17,7 +17,6 @@ import br.ueg.sgo.repository.PedidoRepository;
 import br.ueg.sgo.service.SequenciaService;
 import br.ueg.sgo.exception.NaoEncontradoException;
 import br.ueg.sgo.exception.RegraNegocioException;
-import br.ueg.sgo.service.WhatsappService;
 import br.ueg.sgo.model.Perfil;
 import br.ueg.sgo.model.Permissao;
 import br.ueg.sgo.service.AcessoService;
@@ -40,8 +39,6 @@ public class PedidoService {
     private final SequenciaService sequencia;
     private final AcessoService acesso;
     private final AuditoriaService auditoria;
-    private final WhatsappService whatsapp;
-    private final RelatorioService relatorios;
 
     public PedidoService(PedidoRepository pedidos,
                          FornecedorRepository fornecedores,
@@ -50,9 +47,7 @@ public class PedidoService {
                          OrdemService ordemService,
                          SequenciaService sequencia,
                          AcessoService acesso,
-                         AuditoriaService auditoria,
-                         WhatsappService whatsapp,
-                         RelatorioService relatorios) {
+                         AuditoriaService auditoria) {
         this.pedidos = pedidos;
         this.fornecedores = fornecedores;
         this.obras = obras;
@@ -61,8 +56,6 @@ public class PedidoService {
         this.sequencia = sequencia;
         this.acesso = acesso;
         this.auditoria = auditoria;
-        this.whatsapp = whatsapp;
-        this.relatorios = relatorios;
     }
 
     public record ItemPedido(String descricao, BigDecimal quantidade, String unidade, String observacao) {
@@ -330,33 +323,9 @@ public class PedidoService {
     }
 
     /**
-     * Monta o link wa.me com a mensagem do pedido (RF34). Quando o destinatário
-     * é avulso, usa o telefone digitado no próprio pedido.
+     * Monta o texto do pedido para copiar e enviar ao destinatário (RF34).
      */
-    public String linkWhatsapp(PedidoOrcamento pedido) {
-        String telefone = WhatsappService.normalizarTelefone(telefoneWhatsapp(pedido));
-        if (telefone.isEmpty()) {
-            throw new RegraNegocioException("destinatário sem telefone para WhatsApp");
-        }
-        return "https://wa.me/" + telefone + "?text="
-                + java.net.URLEncoder.encode(textoWhatsapp(pedido), java.nio.charset.StandardCharsets.UTF_8);
-    }
-
-    public String telefoneWhatsapp(PedidoOrcamento pedido) {
-        if (temTelefone(pedido.getContato())) {
-            return pedido.getContato();
-        }
-        if (pedido.getFornecedor() != null && temTelefone(pedido.getFornecedor().getTelefone())) {
-            return pedido.getFornecedor().getTelefone();
-        }
-        return null;
-    }
-
-    private boolean temTelefone(String valor) {
-        return valor != null && valor.replaceAll("\\D", "").length() >= 10;
-    }
-
-    public String textoWhatsapp(PedidoOrcamento pedido) {
+    public String textoPedido(PedidoOrcamento pedido) {
         StringBuilder texto = new StringBuilder();
         texto.append("Olá! Segue pedido de orçamento ").append(pedido.getNumero())
                 .append(" da obra ").append(pedido.getObra().getNome()).append(".\n");
@@ -367,14 +336,5 @@ public class PedidoService {
         }
         texto.append("Obrigado!");
         return texto.toString();
-    }
-
-    @Transactional(readOnly = true)
-    public WhatsappService.Resultado enviarWhatsapp(Sessao sessao, Long pedidoId) {
-        PedidoOrcamento pedido = buscarPedido(sessao, pedidoId);
-        byte[] pdf = relatorios.pedido(pedido, sessao.nome());
-        return whatsapp.enviarDocumento(telefoneWhatsapp(pedido), pdf,
-                pedido.getNumero() + ".pdf",
-                "Pedido de orçamento " + pedido.getNumero());
     }
 }

@@ -59,12 +59,6 @@ public class OrdemController {
         }
     }
 
-    public record LinkResponse(String link, String texto) {
-    }
-
-    public record EnvioWhatsappResponse(boolean enviado, String idMensagem) {
-    }
-
     @GetMapping
     public List<OrdemCompra> listarOrdens(Sessao sessao,
                                           @RequestParam(required = false) Long obraId,
@@ -177,18 +171,6 @@ public class OrdemController {
     @DeleteMapping("/{id}")
     public void excluir(Sessao sessao, @PathVariable Long id) {
         ordens.excluir(sessao, id);
-    }
-
-    @GetMapping("/{id}/whatsapp")
-    public LinkResponse whatsapp(Sessao sessao, @PathVariable Long id) {
-        OrdemCompra ordem = ordens.buscarOrdem(sessao, id);
-        return new LinkResponse(ordens.linkWhatsapp(ordem), ordens.textoWhatsapp(ordem));
-    }
-
-    @PostMapping("/{id}/whatsapp/enviar")
-    public EnvioWhatsappResponse enviarWhatsapp(Sessao sessao, @PathVariable Long id) {
-        var resultado = ordens.enviarWhatsapp(sessao, id);
-        return new EnvioWhatsappResponse(true, resultado.idMensagem());
     }
 
     @GetMapping("/{id}/pdf")

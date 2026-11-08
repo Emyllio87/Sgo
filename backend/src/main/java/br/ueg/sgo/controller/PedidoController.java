@@ -33,13 +33,7 @@ public class PedidoController {
                                 List<PedidoService.ItemPedido> itens) {
     }
 
-    public record LinkResponse(String link, String texto) {
-    }
-
     public record TextoResponse(String texto) {
-    }
-
-    public record EnvioWhatsappResponse(boolean enviado, String idMensagem) {
     }
 
     @PostMapping
@@ -101,21 +95,9 @@ public class PedidoController {
         return pedidos.reativarPedido(sessao, id);
     }
 
-    @GetMapping("/{id}/whatsapp")
-    public LinkResponse whatsapp(Sessao sessao, @PathVariable Long id) {
-        PedidoOrcamento pedido = pedidos.buscarPedido(sessao, id);
-        return new LinkResponse(pedidos.linkWhatsapp(pedido), pedidos.textoWhatsapp(pedido));
-    }
-
     @GetMapping("/{id}/texto")
     public TextoResponse texto(Sessao sessao, @PathVariable Long id) {
         PedidoOrcamento pedido = pedidos.buscarPedido(sessao, id);
-        return new TextoResponse(pedidos.textoWhatsapp(pedido));
-    }
-
-    @PostMapping("/{id}/whatsapp/enviar")
-    public EnvioWhatsappResponse enviarWhatsapp(Sessao sessao, @PathVariable Long id) {
-        var resultado = pedidos.enviarWhatsapp(sessao, id);
-        return new EnvioWhatsappResponse(true, resultado.idMensagem());
+        return new TextoResponse(pedidos.textoPedido(pedido));
     }
 }

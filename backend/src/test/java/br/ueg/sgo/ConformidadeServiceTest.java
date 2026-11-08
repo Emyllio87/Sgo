@@ -528,31 +528,10 @@ class ConformidadeServiceTest extends TesteBase {
                 .isInstanceOf(NaoEncontradoException.class);
         assertThatThrownBy(() -> ordemService.buscarOrdem(sessao, 9999L))
                 .isInstanceOf(NaoEncontradoException.class);
-        assertThatThrownBy(() -> pedidoService.enviarWhatsapp(sessao, pedido.getId()))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessageContaining("WhatsApp");
-
-        PedidoOrcamento avulso = pedidoService.criarPedido(sessao, a.getId(),
-                DestinatarioTipo.AVULSO, null, "Avulso", "62999990000",
-                List.of(new PedidoService.ItemPedido("Item", BigDecimal.ONE, null, null)));
-        assertThat(pedidoService.linkWhatsapp(avulso)).contains("https://wa.me/5562999990000");
-        assertThat(pedidoService.telefoneWhatsapp(avulso)).isEqualTo("62999990000");
-        assertThat(pedidoService.telefoneWhatsapp(pedido)).isEqualTo(fornecedor.getTelefone());
-
         assertThatThrownBy(() -> ordemService.criarOrdem(sessao, b.getId(), pedido.getId(),
                 null, new BigDecimal("10.00"), null, null))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessage("o pedido pertence a outra obra");
-
-        Fornecedor semTelefone = fornecedorService.criarFornecedor(sessao, "Fornecedor Sem Telefone",
-                TipoDocumento.CPF, CPF_3, null, "semtelefone@teste.com", null, null);
-        PedidoOrcamento semContato = pedidoService.criarPedido(sessao, a.getId(),
-                DestinatarioTipo.FORNECEDOR, semTelefone.getId(), null, null,
-                List.of(new PedidoService.ItemPedido("Item", BigDecimal.ONE, null, null)));
-        assertThat(pedidoService.telefoneWhatsapp(semContato)).isNull();
-        assertThatThrownBy(() -> pedidoService.linkWhatsapp(semContato))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessage("destinatário sem telefone para WhatsApp");
 
         Prestacao prestacao = prestacaoService.abrir(sessao, a.getId(), "Prestação Auxiliar",
                 LocalDate.now(), BigDecimal.ZERO);

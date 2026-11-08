@@ -170,15 +170,6 @@ ausente/incorreto; o logout apaga o registro e os cookies. Em produção ative
 `sgo.seguranca.cookie-secure=true` (HTTPS) e troque `sgo.seguranca.sessao-horas`
 conforme a política.
 
-### WhatsApp
-
-A interface não exibe mais o botão **WhatsApp** nas telas de Pedidos e
-Solicitação de Pagamento. O envio continua disponível pela API (`/api/pedidos/{id}/whatsapp`
-e `/api/ordens/{id}/whatsapp`), que gera o link `wa.me` e, com
-`WHATSAPP_TOKEN` e `WHATSAPP_PHONE_ID` configurados, envia o PDF pela
-WhatsApp Cloud API (Meta). O link `wa.me` não permite anexar arquivos
-automaticamente.
-
 ## O que está implementado
 
 | Área | Recursos |
@@ -195,7 +186,6 @@ automaticamente.
 | Ferramentas | cadastro único por nome, quantidade por obra, numeração na lista e no PDF e data de criação no cabeçalho do relatório |
 | Locação | locação de ferramentas e equipamentos por obra, com fornecedor cadastrado, descrição, quantidade, unidade, valor, recorrência do vencimento (diária, semanal, quinzenal ou mensal), data de início, data de vencimento, status pendente/enviada para pagamento/pago, geração de solicitação de pagamento com os dados do fornecedor, aprovação e pagamento pela tela de pagamentos, atualização automática dos gastos e da próxima locação, botão pagar e encerrar, edição, exclusão e relatório PDF com a data de criação no cabeçalho |
 | Relatórios | PDF do pedido, da ordem de compra, da prestação de contas, das diárias (funcionário, obra e pagamento), das ferramentas, das locações, dos gastos, dos pagamentos realizados e dos cadastros (fornecedores, funcionários e usuários), todos com **data de criação no cabeçalho** e a obra informada uma única vez, no mesmo modelo visual (título centralizado, identificação, dados em rótulo/valor, seções e rodapé com data/hora) |
-| WhatsApp | envio do PDF do pedido pela Cloud API quando configurada e link `wa.me` como alternativa, disponível pela API (sem botão na interface) |
 | Auditoria | criação, alteração, anexo, exclusão, mudança de status e pagamento de diária, pedido, ordem, pagamento e prestação |
 | Interface | uma página HTML por tela (painel, diárias, pagamentos, gastos, pedidos e solicitações de pagamento, prestação, ferramentas, locação, obras, fornecedores, funcionários, usuários e configurações), com login separado, layout compartilhado, ícones e botões padronizados; layout verificado em 360 px |
 
@@ -236,7 +226,8 @@ periodicamente.
 
 ## Testes
 
-`mvn test` executa **236 testes** (18 classes), todos verdes:
+`mvn test` executa **340 testes** (23 classes, contando as classes aninhadas),
+todos verdes:
 
 - `MigracaoTest` (4) — schema, tabela de sessão, migrations e seeds do Flyway
 - `AcessoTest` (13) — autenticação, política de senha, último ADMIN, escopo
@@ -247,15 +238,50 @@ periodicamente.
 - `PrestacaoTest` (22) — numeração, renumeração, saldo, fechamento, reabertura, edição, remoção de anexo e categorias personalizadas
 - `FerramentaTest` (6) — cadastro, unicidade, quantidades
 - `ApiTest` (21) — login/cookies, 401 sem sessão, CSRF (403), permissões, PIX, data de pagamento, expiração, 404, 405 e exclusões
-- `DocumentosTest` (22) — upload/download, formatos, tamanho, texto/WhatsApp, PDFs (pedido, ordem, diárias, prestação, ferramentas, locações com data de criação, gastos, pagamentos realizados, fornecedores, funcionários e usuários) e anexo de lançamento, sem repetir o nome da obra no cabeçalho
+- `DocumentosTest` (22) — upload/download, formatos, tamanho, texto do pedido, PDFs (pedido, ordem, diárias, prestação, ferramentas, locações com data de criação, gastos, pagamentos realizados, fornecedores, funcionários e usuários) e anexo de lançamento, sem repetir o nome da obra no cabeçalho
 - `LocacaoFerramentaTest` (12) — cadastro, edição, exclusão, valor, recorrência, status/gastos, solicitação/aprovação/pagamento, geração da próxima locação, encerramento e validações
 - `ConformidadeServiceTest` (9) — PIX, cadastros, usuários, senhas, sessões, relatórios, paginação e auditoria
 - `ExportacaoTest` (4) — CSV de gastos/pagamentos, BOM, permissão, escape
 - `ConfiguracaoTest` (7) — exportação/importação ZIP e JSON para download, anexos, IDs preservados, pasta de anexos ausente, endpoints HTTP, permissão ADMIN e arquivo inválido
 - `PermissaoTest` (7) — acesso total do ADMIN, permissões por tela, bloqueio de operações sem permissão, cadastro/edição de permissões via HTTP e listagem de usuários por obra
 - `FornecedorObraTest` (3) — fornecedores vinculados a uma ou mais obras, filtragem pela obra selecionada e atualização de vínculos/status
-- `WhatsappServiceTest` (6) — Cloud API com servidor simulado, sem credenciais, falhas
 - `ArquiteturaTest` (4) — ArchUnit: camadas e anotações
+
+**Testes unitários** (sem Spring, sem banco — executam em menos de 1 segundo):
+
+- `DocumentoValidatorTest` (26) — CPF/CNPJ válidos, dígitos verificadores, repetidos, nulos e vazios
+- `PixValidatorTest` (43) — normalização do tipo, chaves por tipo, inferência automática e UUID inválido
+- `PaginacaoTest` (10) — página padrão, negativa, tamanho máximo, última página, vazio e cabeçalhos HTTP
+- `ModeloCalculoTest` (14) — total da diária, despesas/saldo da prestação, defaults dos modelos
+- `GastoServiceTest` (9) — Mockito: total, escopo por obra, permissões e filtros repassados
+- `ExemploTest` (1) — modelo de ciclo TDD (JUnit 5) com um teste RED comentado e um GREEN
+
+### Testes no estilo TDD (JUnit 5)
+
+A suíte já permite trabalhar em ciclo **RED → GREEN → REFACTOR**:
+
+1. **RED** — escreva o teste em `backend/src/test/java/br/ueg/sgo/`, herdando de
+   `TesteBase` (contexto Spring, H2 e banco limpo a cada teste). O teste deve
+   falhar por um motivo claro: comportamento ausente ou método inexistente.
+2. **GREEN** — implemente o **mínimo** no service/controller até o teste passar.
+3. **REFACTOR** — melhore o código com a suíte inteira verde como rede de segurança.
+
+Comandos do ciclo:
+
+| Objetivo | Comando |
+|---|---|
+| Rodar só o teste novo | `mvn -f backend/pom.xml -Dtest=NomeTest test` |
+| Rodar um único caso | `mvn -f backend/pom.xml -Dtest=NomeTest#metodo test` |
+| Rodar só os testes unitários | `mvn -f backend/pom.xml -Dtest='*ValidatorTest,PaginacaoTest,ModeloCalculoTest,*ServiceTest' test` |
+| Suíte completa + JaCoCo (falha abaixo de 80 % em `br.ueg.sgo.service`) | `mvn -f backend/pom.xml test` |
+
+**Testes unitários com Mockito** usam `@ExtendWith(MockitoExtension.class)` +
+`@Mock` nos repositórios e `@InjectMocks` no service — sem `TesteBase`, sem
+contexto Spring e sem H2. O modelo pronto é `GastoServiceTest`.
+
+Um exemplo pronto está em `ExemploTest`: o teste `contarFerramentasNaObra`
+está comentado (o RED que você deve descomentar ao criar o método), e
+`pdfFerramentasTemDataDeCriacao` ilustra um ciclo já concluído.
 
 Os testes sobem o contexto Spring completo, aplicam as migrations Flyway e usam
 H2 em modo PostgreSQL. Não há mocks de repositório: as regras são exercitadas

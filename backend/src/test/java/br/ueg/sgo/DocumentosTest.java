@@ -178,8 +178,8 @@ class DocumentosTest extends TesteBase {
     }
 
     @Test
-    @DisplayName("CT-IMP-75 - link de WhatsApp contém número e texto do pedido")
-    void linkWhatsapp() {
+    @DisplayName("CT-IMP-75 - texto do pedido traz número, itens e obra")
+    void textoDoPedido() {
         Obra obra = obra("Obra A");
         Usuario almox = usuarioComPerfil(Perfil.ALMOXARIFADO, obra);
         Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
@@ -187,17 +187,16 @@ class DocumentosTest extends TesteBase {
                 DestinatarioTipo.FORNECEDOR, fornecedor.getId(), null, null,
                 List.of(new PedidoService.ItemPedido("Cimento", new BigDecimal("10"), "SC", null)));
 
-        String link = pedidoService.linkWhatsapp(pedido);
+        String texto = pedidoService.textoPedido(pedido);
 
-        assertThat(link).startsWith("https://wa.me/5562999990000?text=");
-        assertThat(java.net.URLDecoder.decode(link, java.nio.charset.StandardCharsets.UTF_8))
-                .contains(pedido.getNumero())
-                .contains("Cimento")
-                .contains("Obra A");
+        assertThat(texto).contains(pedido.getNumero());
+        assertThat(texto).contains("Cimento");
+        assertThat(texto).contains("Obra A");
+        assertThat(texto).contains("10 SC Cimento");
     }
 
     @Test
-    @DisplayName("CT109 - texto do pedido pode ser copiado mesmo sem telefone")
+    @DisplayName("CT109 - texto do pedido pode ser copiado sem depender de telefone")
     void textoParaCopiar() throws Exception {
         Obra obra = obra("Obra A");
         Usuario almox = usuarioComPerfil(Perfil.ALMOXARIFADO, obra);
@@ -210,7 +209,7 @@ class DocumentosTest extends TesteBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.texto").value(org.hamcrest.Matchers.containsString("Cimento")));
         mockMvc.perform(comSessao(get("/api/pedidos/{id}/whatsapp", pedido.getId())))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().is4xxClientError());
     }
 
     @Test

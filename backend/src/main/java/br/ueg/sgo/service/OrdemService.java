@@ -48,8 +48,6 @@ public class OrdemService {
     private final SequenciaService sequencia;
     private final AcessoService acesso;
     private final AuditoriaService auditoria;
-    private final WhatsappService whatsapp;
-    private final RelatorioService relatorios;
     private final PagamentoService pagamentoService;
 
     public OrdemService(PedidoRepository pedidos,
@@ -61,8 +59,6 @@ public class OrdemService {
                         SequenciaService sequencia,
                         AcessoService acesso,
                         AuditoriaService auditoria,
-                        WhatsappService whatsapp,
-                        RelatorioService relatorios,
                         @Lazy PagamentoService pagamentoService) {
         this.pedidos = pedidos;
         this.ordens = ordens;
@@ -73,8 +69,6 @@ public class OrdemService {
         this.sequencia = sequencia;
         this.acesso = acesso;
         this.auditoria = auditoria;
-        this.whatsapp = whatsapp;
-        this.relatorios = relatorios;
         this.pagamentoService = pagamentoService;
     }
 
@@ -511,31 +505,9 @@ public class OrdemService {
     }
 
     @Transactional(readOnly = true)
-    public String linkWhatsapp(OrdemCompra ordem) {
-        String telefone = WhatsappService.normalizarTelefone(telefoneWhatsapp(ordem));
-        if (telefone.isEmpty()) {
-            throw new RegraNegocioException("fornecedor sem telefone para WhatsApp");
-        }
-        return "https://wa.me/" + telefone + "?text="
-                + java.net.URLEncoder.encode(textoWhatsapp(ordem), java.nio.charset.StandardCharsets.UTF_8);
-    }
-
-    public String telefoneWhatsapp(OrdemCompra ordem) {
-        return ordem.getFornecedor() == null ? null : ordem.getFornecedor().getTelefone();
-    }
-
-    public String textoWhatsapp(OrdemCompra ordem) {
+    public String textoOrdem(OrdemCompra ordem) {
         return "Olá! Segue solicitação de pagamento " + ordem.getNumero()
                 + ", no valor de R$ " + ordem.getValorTotal().setScale(2).toPlainString()
                 + ". Obrigado!";
-    }
-
-    @Transactional(readOnly = true)
-    public WhatsappService.Resultado enviarWhatsapp(Sessao sessao, Long ordemId) {
-        OrdemCompra ordem = buscarOrdem(sessao, ordemId);
-        byte[] pdf = relatorios.ordemCompra(ordem, sessao.nome());
-        return whatsapp.enviarDocumento(telefoneWhatsapp(ordem), pdf,
-                ordem.getNumero() + ".pdf",
-                "Solicitação de pagamento " + ordem.getNumero());
     }
 }
