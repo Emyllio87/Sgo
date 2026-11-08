@@ -96,6 +96,11 @@ public class PedidoController {
         pedidos.cancelarPedido(sessao, id);
     }
 
+    @PostMapping("/{id}/reativar")
+    public PedidoOrcamento reativarPedido(Sessao sessao, @PathVariable Long id) {
+        return pedidos.reativarPedido(sessao, id);
+    }
+
     @GetMapping("/{id}/whatsapp")
     public LinkResponse whatsapp(Sessao sessao, @PathVariable Long id) {
         PedidoOrcamento pedido = pedidos.buscarPedido(sessao, id);

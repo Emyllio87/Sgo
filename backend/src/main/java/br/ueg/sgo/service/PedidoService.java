@@ -10,6 +10,9 @@ import br.ueg.sgo.model.PedidoItem;
 import br.ueg.sgo.model.PedidoOrcamento;
 import br.ueg.sgo.model.DestinatarioTipo;
 import br.ueg.sgo.model.StatusPedido;
+import br.ueg.sgo.model.OrdemCompra;
+import br.ueg.sgo.model.StatusOrdem;
+import br.ueg.sgo.repository.OrdemRepository;
 import br.ueg.sgo.repository.PedidoRepository;
 import br.ueg.sgo.service.SequenciaService;
 import br.ueg.sgo.exception.NaoEncontradoException;
@@ -27,9 +30,13 @@ import java.util.List;
 @Service
 public class PedidoService {
 
+    private static final int DESCRICAO_MAX = 200;
+
     private final PedidoRepository pedidos;
     private final FornecedorRepository fornecedores;
     private final ObraRepository obras;
+    private final OrdemRepository ordens;
+    private final OrdemService ordemService;
     private final SequenciaService sequencia;
     private final AcessoService acesso;
     private final AuditoriaService auditoria;
@@ -39,6 +46,8 @@ public class PedidoService {
     public PedidoService(PedidoRepository pedidos,
                          FornecedorRepository fornecedores,
                          ObraRepository obras,
+                         OrdemRepository ordens,
+                         OrdemService ordemService,
                          SequenciaService sequencia,
                          AcessoService acesso,
                          AuditoriaService auditoria,
@@ -47,6 +56,8 @@ public class PedidoService {
         this.pedidos = pedidos;
         this.fornecedores = fornecedores;
         this.obras = obras;
+        this.ordens = ordens;
+        this.ordemService = ordemService;
         this.sequencia = sequencia;
         this.acesso = acesso;
         this.auditoria = auditoria;
@@ -112,8 +123,11 @@ public class PedidoService {
                 .orElseThrow(() -> new NaoEncontradoException("pedido não encontrado"));
         acesso.exigirObra(sessao, pedido.getObra().getId());
 
-        if (pedido.getStatus() != StatusPedido.ENVIADO) {
-            throw new RegraNegocioException("somente pedido ENVIADO pode ser editado");
+        if (pedido.getStatus() == StatusPedido.CANCELADO
+                || pedido.getStatus() == StatusPedido.PEDIDO_FATURADO) {
+            throw new RegraNegocioException("pedido "
+                    + (pedido.getStatus() == StatusPedido.CANCELADO ? "cancelado" : "faturado")
+                    + " não pode ser editado");
         }
         validarItens(itens);
 
@@ -122,8 +136,33 @@ public class PedidoService {
         aplicarSolicitante(pedido, solicitanteNome, solicitanteTelefone);
         substituirItens(pedido, itens);
 
+        PedidoOrcamento salvo = pedidos.save(pedido);
+        if (salvo.getStatus() == StatusPedido.VIROU_ORDEM) {
+            sincronizarOrdem(salvo, sessao);
+        }
+
         auditoria.registrar("PEDIDO", pedidoId, "alterado", null, pedido.getNumero(), sessao.usuarioId());
-        return pedidos.save(pedido);
+        return salvo;
+    }
+
+    /**
+     * Pedido que já gerou solicitação de pagamento: a solicitação continua
+     * vinculada e passa a exibir os itens editados, que aparecem no PDF da ordem.
+     */
+    private void sincronizarOrdem(PedidoOrcamento pedido, Sessao sessao) {
+        ordens.findByPedidoId(pedido.getId()).ifPresent(ordem -> {
+            ordem.setDescricao(descricaoItens(pedido));
+            ordens.save(ordem);
+            auditoria.registrar("ORDEM", ordem.getId(), "alterado",
+                    null, "itens do pedido " + pedido.getNumero(), sessao.usuarioId());
+        });
+    }
+
+    private static String descricaoItens(PedidoOrcamento pedido) {
+        String descricao = pedido.getItens().stream()
+                .map(PedidoItem::getDescricao)
+                .collect(java.util.stream.Collectors.joining("; "));
+        return descricao.length() > DESCRICAO_MAX ? descricao.substring(0, DESCRICAO_MAX) : descricao;
     }
 
     @Transactional
@@ -134,12 +173,38 @@ public class PedidoService {
                 .orElseThrow(() -> new NaoEncontradoException("pedido não encontrado"));
         acesso.exigirObra(sessao, pedido.getObra().getId());
 
+        if (pedido.getStatus() == StatusPedido.PEDIDO_FATURADO) {
+            throw new RegraNegocioException("pedido já faturado não pode ser excluído");
+        }
         if (pedido.getStatus() == StatusPedido.VIROU_ORDEM) {
-            throw new RegraNegocioException("pedido que gerou ordem não pode ser excluído");
+            cancelarOrdensDoPedido(pedido, sessao);
         }
         auditoria.registrar("PEDIDO", pedidoId, "exclusao", pedido.getNumero(), null, sessao.usuarioId());
         pedidos.delete(pedido);
         pedidos.flush();
+    }
+
+    /**
+     * Antes de excluir um pedido que já gerou solicitação de pagamento, cancela
+     * a solicitação pendente e desfaz o vínculo, liberando a exclusão.
+     */
+    private void cancelarOrdensDoPedido(PedidoOrcamento pedido, Sessao sessao) {
+        ordens.findByPedidoId(pedido.getId()).ifPresent(ordem -> {
+            if (ordem.getStatus() == StatusOrdem.PAGA) {
+                throw new RegraNegocioException("pedido com solicitação paga não pode ser excluído");
+            }
+            if (ordem.getStatus() != StatusOrdem.CANCELADA) {
+                ordemService.cancelar(sessao, ordem.getId());
+            }
+            ordem.setPedido(null);
+            ordens.save(ordem);
+        });
+        ordens.flush();
+        StatusPedido anterior = pedido.getStatus();
+        pedido.setStatus(StatusPedido.ENVIADO);
+        pedidos.save(pedido);
+        auditoria.registrar("PEDIDO", pedido.getId(), "status",
+                anterior, StatusPedido.ENVIADO, sessao.usuarioId());
     }
 
     private void validarItens(List<ItemPedido> itens) {
@@ -171,12 +236,9 @@ public class PedidoService {
             pedido.setDestinatarioNome(fornecedor.getNome());
             pedido.setContato(fornecedor.getTelefone() != null ? fornecedor.getTelefone() : fornecedor.getEmail());
         } else {
-            if (destinatarioNome == null || destinatarioNome.isBlank() || contato == null || contato.isBlank()) {
-                throw new RegraNegocioException("nome e contato do destinatário são obrigatórios");
-            }
             pedido.setFornecedor(null);
-            pedido.setDestinatarioNome(destinatarioNome.trim());
-            pedido.setContato(contato.trim());
+            pedido.setDestinatarioNome(normalizar(destinatarioNome));
+            pedido.setContato(normalizar(contato));
         }
     }
 
@@ -212,6 +274,39 @@ public class PedidoService {
         pedido.setStatus(StatusPedido.CANCELADO);
         pedidos.save(pedido);
         auditoria.registrar("PEDIDO", pedidoId, "status", StatusPedido.ENVIADO, StatusPedido.CANCELADO, sessao.usuarioId());
+    }
+
+    /**
+     * Reativa um pedido cancelado, devolvendo-o para ENVIADO para que volte a
+     * ficar disponível para edição, nova solicitação de pagamento e cancelamento.
+     */
+    @Transactional
+    public PedidoOrcamento reativarPedido(Sessao sessao, Long pedidoId) {
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.ALMOXARIFADO, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+
+        PedidoOrcamento pedido = pedidos.findById(pedidoId)
+                .orElseThrow(() -> new NaoEncontradoException("pedido não encontrado"));
+        acesso.exigirObra(sessao, pedido.getObra().getId());
+        StatusPedido anterior = pedido.getStatus();
+
+        if (anterior == StatusPedido.ENVIADO || anterior == StatusPedido.VIROU_ORDEM) {
+            // Já está disponível; a reativação é idempotente.
+            pedido.setStatus(StatusPedido.ENVIADO);
+            PedidoOrcamento salvo = pedidos.save(pedido);
+            if (anterior != StatusPedido.ENVIADO) {
+                auditoria.registrar("PEDIDO", pedidoId, "status",
+                        anterior, StatusPedido.ENVIADO, sessao.usuarioId());
+            }
+            return salvo;
+        }
+        if (anterior != StatusPedido.CANCELADO) {
+            throw new RegraNegocioException("somente pedido cancelado pode ser reativado");
+        }
+        pedido.setStatus(StatusPedido.ENVIADO);
+        PedidoOrcamento salvo = pedidos.save(pedido);
+        auditoria.registrar("PEDIDO", pedidoId, "status",
+                StatusPedido.CANCELADO, StatusPedido.ENVIADO, sessao.usuarioId());
+        return salvo;
     }
 
     @Transactional(readOnly = true)

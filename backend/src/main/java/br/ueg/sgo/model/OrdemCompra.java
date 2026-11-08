@@ -46,6 +46,9 @@ public class OrdemCompra {
     @JoinColumn(name = "locacao_id")
     private LocacaoFerramenta locacao;
 
+    @Column(length = 160)
+    private String assunto;
+
     @Column(length = 200)
     private String descricao;
 

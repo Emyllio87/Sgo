@@ -35,6 +35,9 @@ import java.util.List;
 @Service
 public class OrdemService {
 
+    private static final int DESCRICAO_MAX = 200;
+    private static final int ASSUNTO_MAX = 160;
+
     private final PedidoRepository pedidos;
     private final OrdemRepository ordens;
     private final FornecedorRepository fornecedores;
@@ -82,12 +85,30 @@ public class OrdemService {
     public OrdemCompra criarOrdem(Sessao sessao, Long obraId, Long pedidoId, Long fornecedorId,
                                   BigDecimal valorTotal, String anexoCaminho, String anexoTipo,
                                   Long anexoTamanho) {
+        return criarOrdem(sessao, obraId, pedidoId, fornecedorId, valorTotal,
+                anexoCaminho, anexoTipo, anexoTamanho, null);
+    }
+
+    @Transactional
+    public OrdemCompra criarOrdem(Sessao sessao, Long obraId, Long pedidoId, Long fornecedorId,
+                                  BigDecimal valorTotal, String anexoCaminho, String anexoTipo,
+                                  Long anexoTamanho, String descricao) {
+        return criarOrdem(sessao, obraId, pedidoId, fornecedorId, valorTotal,
+                anexoCaminho, anexoTipo, anexoTamanho, descricao, null);
+    }
+
+    @Transactional
+    public OrdemCompra criarOrdem(Sessao sessao, Long obraId, Long pedidoId, Long fornecedorId,
+                                  BigDecimal valorTotal, String anexoCaminho, String anexoTipo,
+                                  Long anexoTamanho, String descricao, String assunto) {
         acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
         acesso.exigirObra(sessao, obraId);
 
         if (valorTotal == null || valorTotal.signum() <= 0) {
             throw new RegraNegocioException("valor total deve ser maior que zero");
         }
+        String descricaoLimpa = normalizarDescricao(descricao);
+        String assuntoLimpo = normalizarAssunto(assunto);
 
         Obra obra = obras.findById(obraId)
                 .orElseThrow(() -> new NaoEncontradoException("obra não encontrada"));
@@ -118,6 +139,12 @@ public class OrdemService {
             ordem.setPedido(pedido);
             pedido.setStatus(StatusPedido.VIROU_ORDEM);
             pedidos.save(pedido);
+            if (descricaoLimpa == null) {
+                descricaoLimpa = descricaoItens(pedido);
+            }
+            if (assuntoLimpo == null) {
+                assuntoLimpo = assuntoPedido(pedido);
+            }
         } else {
             Fornecedor fornecedor = fornecedores.findById(fornecedorId)
                     .orElseThrow(() -> new NaoEncontradoException("fornecedor não encontrado"));
@@ -127,6 +154,8 @@ public class OrdemService {
             ordem.setFornecedor(fornecedor);
         }
 
+        ordem.setDescricao(descricaoLimpa);
+        ordem.setAssunto(assuntoLimpo);
         ordem.setNumero(sequencia.proximoNumero("N", ".%03d"));
         OrdemCompra salva = ordens.save(ordem);
         auditoria.registrar("ORDEM", salva.getId(), "criado",
@@ -157,7 +186,10 @@ public class OrdemService {
         ordem.setObra(locacao.getObra());
         ordem.setFornecedor(locacao.getFornecedor());
         ordem.setLocacao(locacao);
-        ordem.setDescricao("Locação - " + locacao.getDescricao());
+        ordem.setAssunto(limitar("Locação - " + locacao.getDescricao(), ASSUNTO_MAX));
+        String descricaoLocacao = "Locação - " + locacao.getDescricao();
+        ordem.setDescricao(descricaoLocacao.length() > DESCRICAO_MAX
+                ? descricaoLocacao.substring(0, DESCRICAO_MAX) : descricaoLocacao);
         ordem.setValorTotal(locacao.getValor());
         ordem.setStatus(StatusOrdem.CRIADA);
         ordem.setCriadoPor(sessao.usuarioId());
@@ -234,8 +266,58 @@ public class OrdemService {
         auditoria.registrar("ORDEM", ordemId, "status", anterior, StatusOrdem.CANCELADA, sessao.usuarioId());
     }
 
+    /**
+     * Reativa uma solicitação de pagamento cancelada, devolvendo-a para CRIADA
+     * e, quando veio de um pedido de orçamento, devolve o pedido para ENVIADO.
+     */
+    @Transactional
+    public OrdemCompra reativar(Sessao sessao, Long ordemId) {
+        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+
+        OrdemCompra ordem = ordens.findById(ordemId)
+                .orElseThrow(() -> new NaoEncontradoException("ordem não encontrada"));
+        acesso.exigirObra(sessao, ordem.getObra().getId());
+
+        StatusOrdem anterior = ordem.getStatus();
+        if (anterior == StatusOrdem.CRIADA) {
+            return ordem;
+        }
+        if (anterior != StatusOrdem.CANCELADA) {
+            throw new RegraNegocioException("somente solicitação cancelada pode ser reativada");
+        }
+
+        ordem.setStatus(StatusOrdem.CRIADA);
+        OrdemCompra salva = ordens.save(ordem);
+        auditoria.registrar("ORDEM", ordemId, "status",
+                anterior, StatusOrdem.CRIADA, sessao.usuarioId());
+
+        PedidoOrcamento pedido = ordem.getPedido();
+        if (pedido != null && pedido.getStatus() != StatusPedido.PEDIDO_FATURADO) {
+            StatusPedido statusAnterior = pedido.getStatus();
+            pedido.setStatus(StatusPedido.VIROU_ORDEM);
+            pedidos.save(pedido);
+            if (statusAnterior != StatusPedido.VIROU_ORDEM) {
+                auditoria.registrar("PEDIDO", pedido.getId(), "status",
+                        statusAnterior, StatusPedido.VIROU_ORDEM, sessao.usuarioId());
+            }
+        }
+        return salva;
+    }
+
     @Transactional
     public OrdemCompra atualizar(Sessao sessao, Long ordemId, Long fornecedorId, BigDecimal valorTotal) {
+        return atualizar(sessao, ordemId, fornecedorId, valorTotal, null);
+    }
+
+    @Transactional
+    public OrdemCompra atualizar(Sessao sessao, Long ordemId, Long fornecedorId,
+                                 BigDecimal valorTotal, String descricao) {
+        return atualizar(sessao, ordemId, fornecedorId, valorTotal, descricao, null);
+    }
+
+    @Transactional
+    public OrdemCompra atualizar(Sessao sessao, Long ordemId, Long fornecedorId,
+                                 BigDecimal valorTotal, String descricao, String assunto) {
         acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN, Perfil.ALMOXARIFADO);
 
         OrdemCompra ordem = ordens.findById(ordemId)
@@ -261,8 +343,55 @@ public class OrdemService {
 
         ordem.setFornecedor(fornecedor);
         ordem.setValorTotal(valorTotal);
+        ordem.setDescricao(normalizarDescricao(descricao));
+        ordem.setAssunto(normalizarAssunto(assunto));
         auditoria.registrar("ORDEM", ordemId, "alterado", null, ordem.getNumero(), sessao.usuarioId());
         return ordens.save(ordem);
+    }
+
+    private String normalizarAssunto(String assunto) {
+        if (assunto == null || assunto.isBlank()) {
+            return null;
+        }
+        String limpa = assunto.trim();
+        if (limpa.length() > ASSUNTO_MAX) {
+            throw new RegraNegocioException(
+                    "assunto deve ter no máximo " + ASSUNTO_MAX + " caracteres");
+        }
+        return limpa;
+    }
+
+    private String assuntoPedido(PedidoOrcamento pedido) {
+        String assunto = "Pedido " + pedido.getNumero();
+        String primeiro = pedido.getItens().isEmpty()
+                ? null : pedido.getItens().getFirst().getDescricao();
+        if (primeiro != null && !primeiro.isBlank()) {
+            assunto = assunto + " - " + primeiro;
+        }
+        return limitar(assunto, ASSUNTO_MAX);
+    }
+
+    private String limitar(String valor, int maximo) {
+        return valor.length() > maximo ? valor.substring(0, maximo) : valor;
+    }
+
+    private String normalizarDescricao(String descricao) {
+        if (descricao == null || descricao.isBlank()) {
+            return null;
+        }
+        String limpa = descricao.trim();
+        if (limpa.length() > DESCRICAO_MAX) {
+            throw new RegraNegocioException(
+                    "descrição deve ter no máximo " + DESCRICAO_MAX + " caracteres");
+        }
+        return limpa;
+    }
+
+    private String descricaoItens(PedidoOrcamento pedido) {
+        String descricao = pedido.getItens().stream()
+                .map(br.ueg.sgo.model.PedidoItem::getDescricao)
+                .collect(java.util.stream.Collectors.joining("; "));
+        return limitar(descricao, DESCRICAO_MAX);
     }
 
     @Transactional
@@ -289,10 +418,11 @@ public class OrdemService {
 
         if (ordem.getPedido() != null) {
             PedidoOrcamento pedido = ordem.getPedido();
+            StatusPedido anterior = pedido.getStatus();
             pedido.setStatus(StatusPedido.ENVIADO);
             pedidos.save(pedido);
             auditoria.registrar("PEDIDO", pedido.getId(), "status",
-                    StatusPedido.VIROU_ORDEM, StatusPedido.ENVIADO, sessao.usuarioId());
+                    anterior, StatusPedido.ENVIADO, sessao.usuarioId());
         }
 
         devolverLocacaoParaPendente(ordem, sessao);

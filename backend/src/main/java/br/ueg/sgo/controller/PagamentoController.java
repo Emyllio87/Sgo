@@ -52,8 +52,10 @@ public class PagamentoController {
     }
 
     @PostMapping("/pagamentos/{id}/pagar")
-    public Gasto pagar(Sessao sessao, @PathVariable Long id) {
-        return pagamentos.pagar(sessao, id);
+    public Gasto pagar(Sessao sessao, @PathVariable Long id,
+                       @RequestParam(required = false)
+                       @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data) {
+        return pagamentos.pagar(sessao, id, data);
     }
 
     @DeleteMapping("/pagamentos/{id}")

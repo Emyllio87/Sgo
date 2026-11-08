@@ -282,6 +282,11 @@ public class LocacaoFerramentaService {
 
     @Transactional
     public Gasto registrarPagamento(Sessao sessao, Long locacaoId) {
+        return registrarPagamento(sessao, locacaoId, null);
+    }
+
+    @Transactional
+    public Gasto registrarPagamento(Sessao sessao, Long locacaoId, LocalDate dataPagamento) {
         LocacaoFerramenta locacao = locacoes.findById(locacaoId)
                 .orElseThrow(() -> new NaoEncontradoException("locação não encontrada"));
         if (locacao.getStatus() == StatusLocacao.ENCERRADA) {
@@ -290,7 +295,8 @@ public class LocacaoFerramentaService {
         StatusLocacao anterior = locacao.getStatus();
         locacao.setStatus(StatusLocacao.PAGO);
         LocacaoFerramenta salva = locacoes.save(locacao);
-        Gasto gasto = sincronizarGasto(salva);
+        LocalDate data = dataPagamento == null ? LocalDate.now() : dataPagamento;
+        Gasto gasto = sincronizarGasto(salva, data);
         gerarProxima(salva, sessao);
         if (anterior != StatusLocacao.PAGO) {
             auditoria.registrar("LOCACAO_FERRAMENTA", locacaoId, "status",
@@ -299,14 +305,50 @@ public class LocacaoFerramentaService {
         return gasto;
     }
 
+    /**
+     * Desfaz o pagamento de uma locação: remove o gasto gerado, exclui a próxima
+     * locação pendente e devolve a locação para ENVIADA_PAGAMENTO, permitindo que
+     * a solicitação seja aprovada e paga novamente.
+     */
+    @Transactional
+    public void estornarPagamento(Sessao sessao, Long locacaoId) {
+        LocacaoFerramenta locacao = locacoes.findById(locacaoId)
+                .orElseThrow(() -> new NaoEncontradoException("locação não encontrada"));
+        acesso.exigirObra(sessao, locacao.getObra().getId());
+        if (locacao.getStatus() != StatusLocacao.PAGO) {
+            return;
+        }
+
+        locacoes.findByLocacaoAnteriorId(locacaoId).ifPresent(proxima -> {
+            if (proxima.getStatus() != StatusLocacao.PENDENTE) {
+                throw new RegraNegocioException(
+                        "existe locação posterior paga ou encerrada vinculada a esta locação");
+            }
+            removerGasto(proxima.getId());
+            locacoes.delete(proxima);
+        });
+        locacoes.flush();
+
+        removerGasto(locacaoId);
+        gastos.flush();
+        locacao.setStatus(StatusLocacao.ENVIADA_PAGAMENTO);
+        locacoes.save(locacao);
+        auditoria.registrar("LOCACAO_FERRAMENTA", locacaoId, "status",
+                StatusLocacao.PAGO, StatusLocacao.ENVIADA_PAGAMENTO, sessao.usuarioId());
+    }
+
     private Gasto sincronizarGasto(LocacaoFerramenta locacao) {
+        return sincronizarGasto(locacao, LocalDate.now());
+    }
+
+    private Gasto sincronizarGasto(LocacaoFerramenta locacao, LocalDate data) {
         Gasto gasto = gastos.findFirstByOrigemTipoAndOrigemId(
                         OrigemGasto.LOCACAO, locacao.getId())
                 .orElseGet(Gasto::new);
         if (gasto.getId() == null) {
             gasto.setOrigemTipo(OrigemGasto.LOCACAO);
             gasto.setOrigemId(locacao.getId());
-            gasto.setData(LocalDate.now());
+            gasto.setData(data);
         }
         gasto.setObra(locacao.getObra());
         gasto.setFornecedorNome(locacao.getFornecedor().getNome());

@@ -37,6 +37,24 @@ class PrestacaoTest extends TesteBase {
     }
 
     @Test
+    @DisplayName("CT-IMP-135 - anexo do lançamento pode ser removido")
+    void removerAnexoLancamento() {
+        Obra obra = obra("Obra A");
+        Sessao gestor = gestor(obra);
+        Prestacao prestacao = prestacaoService.abrir(gestor, obra.getId(), "Prestação teste",
+                LocalDate.now(), new BigDecimal("1000.00"));
+        prestacaoService.lancar(gestor, prestacao.getId(), "Material", LocalDate.now().minusDays(1),
+                new BigDecimal("150.00"), CategoriaDespesa.MATERIAL, null, null);
+        prestacaoService.anexar(gestor, prestacao.getId(), 1, "/anexos/cupom.jpg", "image/jpeg", 10L);
+
+        PrestacaoLancamento lancamento = prestacaoService.removerAnexo(gestor, prestacao.getId(), 1);
+
+        assertThat(lancamento.getAnexoCaminho()).isNull();
+        assertThat(prestacaoService.buscarLancamento(gestor, prestacao.getId(), 1).getAnexoCaminho())
+                .isNull();
+    }
+
+    @Test
     @DisplayName("CT-IMP-49 - abertura de prestação nasce ABERTA")
     void abrirPrestacao() {
         Obra obra = obra("Obra A");

@@ -60,12 +60,13 @@ public class ExportacaoService {
         var lista = pagamentos.listar(sessao, tipo, status, obraId, inicio, fim);
 
         StringBuilder csv = new StringBuilder(BOM);
-        linha(csv, "Início", "Fim", "Tipo", "Favorecido", "Valor (R$)", "Status", "Chave PIX");
+        linha(csv, "Início", "Fim", "Tipo", "Favorecido", "Valor (R$)", "Data", "Status", "Chave PIX");
         for (PagamentoService.PagamentoView pagamento : lista) {
             linha(csv,
                     pagamento.periodoInicio() == null ? "" : DATA.format(pagamento.periodoInicio()),
                     pagamento.periodoFim() == null ? "" : DATA.format(pagamento.periodoFim()),
                     pagamento.tipo().name(), pagamento.favorecido(), numero(pagamento.valor()),
+                    DATA.format(pagamento.pagoEm() != null ? pagamento.pagoEm() : pagamento.criadoEm()),
                     pagamento.status().name(), pagamento.chavePix() == null ? "" : pagamento.chavePix());
         }
         return new ArquivoCsv("pagamentos.csv", csv.toString());

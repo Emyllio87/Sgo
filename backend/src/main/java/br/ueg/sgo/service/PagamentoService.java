@@ -10,6 +10,7 @@ import br.ueg.sgo.model.Diaria;
 import br.ueg.sgo.model.Gasto;
 import br.ueg.sgo.model.OrdemCompra;
 import br.ueg.sgo.model.Pagamento;
+import br.ueg.sgo.model.PedidoOrcamento;
 import br.ueg.sgo.model.CategoriaDespesa;
 import br.ueg.sgo.model.StatusPrestacao;
 import br.ueg.sgo.model.CategoriaGasto;
@@ -29,6 +30,7 @@ import br.ueg.sgo.repository.DiariaRepository;
 import br.ueg.sgo.repository.GastoRepository;
 import br.ueg.sgo.repository.OrdemRepository;
 import br.ueg.sgo.repository.PagamentoRepository;
+import br.ueg.sgo.repository.PedidoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +44,7 @@ public class PagamentoService {
     private final PagamentoRepository pagamentos;
     private final DiariaRepository diarias;
     private final OrdemRepository ordens;
+    private final PedidoRepository pedidos;
     private final GastoRepository gastos;
     private final LocacaoFerramentaService locacoes;
     private final AcessoService acesso;
@@ -50,6 +53,7 @@ public class PagamentoService {
     public PagamentoService(PagamentoRepository pagamentos,
                             DiariaRepository diarias,
                             OrdemRepository ordens,
+                            PedidoRepository pedidos,
                             GastoRepository gastos,
                             LocacaoFerramentaService locacoes,
                             AcessoService acesso,
@@ -57,6 +61,7 @@ public class PagamentoService {
         this.pagamentos = pagamentos;
         this.diarias = diarias;
         this.ordens = ordens;
+        this.pedidos = pedidos;
         this.gastos = gastos;
         this.locacoes = locacoes;
         this.acesso = acesso;
@@ -66,6 +71,7 @@ public class PagamentoService {
     public record PagamentoView(Long id, Long obraId, TipoPagamento tipo, String favorecido,
                                 String chavePix, java.math.BigDecimal valor,
                                 LocalDate periodoInicio, LocalDate periodoFim,
+                                LocalDateTime criadoEm, LocalDateTime pagoEm,
                                 StatusPagamento status) {
     }
 
@@ -86,7 +92,8 @@ public class PagamentoService {
                 .map(p -> new PagamentoView(
                         p.getId(), p.getObra().getId(), p.getTipo(), p.getFavorecidoNome(),
                         podeVerPix ? p.getChavePix() : null,
-                        p.getValor(), p.getPeriodoInicio(), p.getPeriodoFim(), p.getStatus()))
+                        p.getValor(), p.getPeriodoInicio(), p.getPeriodoFim(),
+                        p.getCriadoEm(), p.getPagoEm(), p.getStatus()))
                 .toList();
     }
 
@@ -98,28 +105,37 @@ public class PagamentoService {
                 .orElseThrow(() -> new NaoEncontradoException("pagamento não encontrado"));
         acesso.exigirObra(sessao, pagamento.getObra().getId());
 
-        if (pagamento.getStatus() != StatusPagamento.PENDENTE) {
-            throw new RegraNegocioException("pagamento já pago não pode ser excluído");
+        StatusPagamento statusAnterior = pagamento.getStatus();
+        if (statusAnterior == StatusPagamento.PAGO) {
+            excluirGastosDoPagamento(pagamentoId);
         }
 
         if (pagamento.getTipo() == TipoPagamento.DIARIA) {
-            List<Diaria> fechadas = diarias.findByPagamentoId(pagamentoId);
-            for (Diaria diaria : fechadas) {
-                diaria.setStatus(StatusDiaria.ABERTA);
-                diaria.setPagamento(null);
-                auditoria.registrar("DIARIA", diaria.getId(), "status",
-                        StatusDiaria.FECHADA, StatusDiaria.ABERTA, sessao.usuarioId());
+            List<Diaria> vinculadas = diarias.findByPagamentoId(pagamentoId);
+            if (!vinculadas.isEmpty()) {
+                for (Diaria diaria : vinculadas) {
+                    StatusDiaria anterior = diaria.getStatus();
+                    diaria.setStatus(StatusDiaria.ABERTA);
+                    diaria.setPagamento(null);
+                    auditoria.registrar("DIARIA", diaria.getId(), "status",
+                            anterior, StatusDiaria.ABERTA, sessao.usuarioId());
+                }
+                diarias.saveAll(vinculadas);
+                diarias.flush();
             }
-            diarias.saveAll(fechadas);
-            diarias.flush();
         } else if (pagamento.getTipo() == TipoPagamento.ORDEM_COMPRA
                 && pagamento.getOrigemId() != null) {
             ordens.findById(pagamento.getOrigemId()).ifPresent(ordem -> {
-                if (ordem.getStatus() == StatusOrdem.APROVADA) {
+                if (statusAnterior == StatusPagamento.PAGO && ordem.getLocacao() != null) {
+                    locacoes.estornarPagamento(sessao, ordem.getLocacao().getId());
+                }
+                if (ordem.getStatus() == StatusOrdem.APROVADA
+                        || ordem.getStatus() == StatusOrdem.PAGA) {
+                    StatusOrdem anterior = ordem.getStatus();
                     ordem.setStatus(StatusOrdem.CRIADA);
                     ordens.save(ordem);
                     auditoria.registrar("ORDEM", ordem.getId(), "status",
-                            StatusOrdem.APROVADA, StatusOrdem.CRIADA, sessao.usuarioId());
+                            anterior, StatusOrdem.CRIADA, sessao.usuarioId());
                 }
             });
         }
@@ -127,18 +143,44 @@ public class PagamentoService {
         pagamentos.delete(pagamento);
         pagamentos.flush();
         auditoria.registrar("PAGAMENTO", pagamentoId, "exclusao",
-                StatusPagamento.PENDENTE, null, sessao.usuarioId());
+                statusAnterior, null, sessao.usuarioId());
+    }
+
+    private void excluirGastosDoPagamento(Long pagamentoId) {
+        List<Gasto> gerados = gastos.findByOrigemTipoAndOrigemId(OrigemGasto.PAGAMENTO, pagamentoId);
+        if (!gerados.isEmpty()) {
+            gastos.deleteAll(gerados);
+            gastos.flush();
+        }
     }
 
     @Transactional
     public Gasto pagar(Sessao sessao, Long pagamentoId) {
+        return pagar(sessao, pagamentoId, null);
+    }
+
+    /**
+     * Realiza o pagamento pendente. A data informada é a data efetiva do
+     * pagamento (usada em pagoEm e na data do gasto gerado); quando vazia,
+     * usa a data atual. A data não pode ser futura.
+     */
+    @Transactional
+    public Gasto pagar(Sessao sessao, Long pagamentoId, LocalDate dataPagamento) {
         acesso.exigirAcao(sessao, Permissao.PAGAMENTOS, Perfil.FINANCEIRO, Perfil.ADMIN);
 
         Pagamento pagamento = pagamentos.findById(pagamentoId)
                 .orElseThrow(() -> new NaoEncontradoException("pagamento não encontrado"));
         acesso.exigirObra(sessao, pagamento.getObra().getId());
 
-        int alterados = pagamentos.marcarPago(pagamentoId, LocalDateTime.now());
+        LocalDate data = dataPagamento == null ? LocalDate.now() : dataPagamento;
+        if (data.isAfter(LocalDate.now())) {
+            throw new RegraNegocioException("a data do pagamento não pode ser futura");
+        }
+
+        LocalDateTime pagoEm = data.equals(LocalDate.now())
+                ? LocalDateTime.now()
+                : data.atStartOfDay();
+        int alterados = pagamentos.marcarPago(pagamentoId, pagoEm);
         if (alterados == 0) {
             throw new RegraNegocioException("pagamento já pago");
         }
@@ -146,7 +188,7 @@ public class PagamentoService {
 
         Gasto gasto;
         if (pagamento.getTipo() == TipoPagamento.DIARIA) {
-            gasto = novoGasto(pagamento);
+            gasto = novoGasto(pagamento, data);
             gasto.setCategoria(CategoriaGasto.DIARIA);
             gasto.setDescricao("Pagamento de diárias - " + pagamento.getFavorecidoNome());
             for (Diaria diaria : diarias.findByPagamentoId(pagamentoId)) {
@@ -164,11 +206,12 @@ public class PagamentoService {
                 StatusOrdem anterior = ordem.getStatus();
                 ordem.setStatus(StatusOrdem.PAGA);
                 ordens.save(ordem);
+                faturarPedido(ordem, sessao);
                 auditoria.registrar("ORDEM", ordem.getId(), "status",
                         anterior, StatusOrdem.PAGA, sessao.usuarioId());
-                gasto = locacoes.registrarPagamento(sessao, ordem.getLocacao().getId());
+                gasto = locacoes.registrarPagamento(sessao, ordem.getLocacao().getId(), data);
             } else {
-                gasto = novoGasto(pagamento);
+                gasto = novoGasto(pagamento, data);
                 gasto.setCategoria(CategoriaGasto.COMPRA);
                 gasto.setFornecedorNome(ordem != null
                         ? ordem.getFornecedor().getNome()
@@ -177,6 +220,7 @@ public class PagamentoService {
                     StatusOrdem anterior = ordem.getStatus();
                     ordem.setStatus(StatusOrdem.PAGA);
                     ordens.save(ordem);
+                    faturarPedido(ordem, sessao);
                     auditoria.registrar("ORDEM", ordem.getId(), "status",
                             anterior, StatusOrdem.PAGA, sessao.usuarioId());
                     gasto.setDescricao("Ordem de compra " + ordem.getNumero());
@@ -192,11 +236,30 @@ public class PagamentoService {
         return gasto;
     }
 
-    private Gasto novoGasto(Pagamento pagamento) {
+    /**
+     * Pedido de orçamento que originou a solicitação passa a PEDIDO_FATURADO
+     * quando o pagamento correspondente é confirmado.
+     */
+    private void faturarPedido(OrdemCompra ordem, Sessao sessao) {
+        if (ordem.getPedido() == null) {
+            return;
+        }
+        PedidoOrcamento pedido = ordem.getPedido();
+        StatusPedido anterior = pedido.getStatus();
+        if (anterior == StatusPedido.PEDIDO_FATURADO) {
+            return;
+        }
+        pedido.setStatus(StatusPedido.PEDIDO_FATURADO);
+        pedidos.save(pedido);
+        auditoria.registrar("PEDIDO", pedido.getId(), "status",
+                anterior, StatusPedido.PEDIDO_FATURADO, sessao.usuarioId());
+    }
+
+    private Gasto novoGasto(Pagamento pagamento, LocalDate data) {
         Gasto gasto = new Gasto();
         gasto.setObra(pagamento.getObra());
         gasto.setValor(pagamento.getValor());
-        gasto.setData(LocalDate.now());
+        gasto.setData(data);
         gasto.setOrigemTipo(OrigemGasto.PAGAMENTO);
         gasto.setOrigemId(pagamento.getId());
         return gasto;

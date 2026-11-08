@@ -97,38 +97,31 @@ public class RelatorioService {
 
     public byte[] ordemCompra(OrdemCompra ordem, String usuario) {
         ByteArrayOutputStream saida = new ByteArrayOutputStream();
-        Document documento = iniciar(saida, usuario, "Solicitação de Pagamento",
-                "Nº " + ordem.getNumero());
+        String assunto = ordem.getAssunto() == null || ordem.getAssunto().isBlank()
+                ? null : ordem.getAssunto();
+        String subtitulo = assunto == null
+                ? "Nº " + ordem.getNumero()
+                : assunto + " - Nº " + ordem.getNumero();
+        Document documento = iniciar(saida, usuario, "Solicitação de Pagamento", subtitulo,
+                ordem.getObra().getNome(), ordem.getCriadoEm(), false);
 
         secao(documento, "Dados para pagamento");
-        List<Campo> campos = new ArrayList<>();
-        campos.add(new Campo("Número", ordem.getNumero()));
-        campos.add(new Campo("Obra", ordem.getObra().getNome()));
-        campos.add(new Campo("Fornecedor", ordem.getFornecedor().getNome()));
-        campos.add(new Campo("CNPJ/CPF", valor(ordem.getFornecedor().getDocumento())));
-        if (ordem.getDescricao() != null && !ordem.getDescricao().isBlank()) {
-            campos.add(new Campo("Descrição", ordem.getDescricao()));
-        }
-        campos.add(new Campo("Valor total", "R$ " + MOEDA.format(ordem.getValorTotal())));
-        camposCompactos(documento, campos);
-
-        camposEmpilhados(documento, List.of(
+        camposCompactos(documento, List.of(
+                new Campo("Assunto", valor(ordem.getAssunto())),
+                new Campo("Valor total", "R$ " + MOEDA.format(ordem.getValorTotal())),
+                new Campo("Fornecedor", ordem.getFornecedor().getNome()),
+                new Campo("CNPJ/CPF", valor(ordem.getFornecedor().getDocumento())),
                 new Campo("Tipo chave PIX", valor(ordem.getFornecedor().getTipoChavePix())),
                 new Campo("Chave PIX", valor(ordem.getFornecedor().getChavePix()))
         ));
 
-        List<Campo> complemento = new ArrayList<>();
-        complemento.add(new Campo("Data de criação", dataHora(ordem.getCriadoEm())));
-        if (ordem.getPedido() != null) {
-            complemento.add(new Campo("Pedido de origem", ordem.getPedido().getNumero()));
-        }
-        camposCompactos(documento, complemento, false);
-
         if (ordem.getPedido() != null && !ordem.getPedido().getItens().isEmpty()) {
             secao(documento, "Itens da Ordem", Element.ALIGN_CENTER);
             List<String[]> linhas = new ArrayList<>();
+            int numero = 1;
             for (PedidoItem item : ordem.getPedido().getItens()) {
                 linhas.add(new String[]{
+                        String.valueOf(numero++),
                         item.getDescricao(),
                         item.getQuantidade().stripTrailingZeros().toPlainString(),
                         item.getUnidade(),
@@ -136,8 +129,8 @@ public class RelatorioService {
                 });
             }
             tabela(documento,
-                    new String[]{"Descrição", "Quantidade", "Unidade", "Observação"},
-                    new float[]{0.46f, 0.14f, 0.12f, 0.28f},
+                    new String[]{"#", "Descrição", "Quantidade", "Unidade", "Observação"},
+                    new float[]{0.06f, 0.42f, 0.13f, 0.11f, 0.28f},
                     linhas);
         }
 
@@ -406,25 +399,29 @@ public class RelatorioService {
     public byte[] pedido(PedidoOrcamento pedido, String usuario) {
         ByteArrayOutputStream saida = new ByteArrayOutputStream();
         Document documento = iniciar(saida, usuario, "Pedido de Orçamento",
-                "Nº " + pedido.getNumero());
+                "Nº " + pedido.getNumero(), pedido.getObra().getNome(), pedido.getCriadoEm());
 
         secao(documento, "Dados do Pedido");
-        List<Campo> campos = new ArrayList<>();
-        campos.add(new Campo("Número", pedido.getNumero()));
-        campos.add(new Campo("Fornecedor", valor(pedido.getFornecedor() != null
-                ? pedido.getFornecedor().getNome()
-                : pedido.getDestinatarioNome())));
-        campos.add(new Campo("CNPJ/CPF", valor(pedido.getFornecedor() != null
-                ? pedido.getFornecedor().getDocumento()
-                : null)));
-        campos.add(new Campo("Contato", valor(pedido.getFornecedor() != null
-                ? pedido.getFornecedor().getContato()
-                : pedido.getContato())));
-        campos.add(new Campo("Telefone", valor(pedido.getFornecedor() != null
-                ? pedido.getFornecedor().getTelefone()
-                : pedido.getContato())));
-        campos.add(new Campo("Data de criação", dataHora(pedido.getCriadoEm())));
-        camposCompactos(documento, campos);
+        camposCompactos(documento, List.of(
+                new Campo("Fornecedor", valor(pedido.getFornecedor() != null
+                        ? pedido.getFornecedor().getNome()
+                        : pedido.getDestinatarioNome())),
+                new Campo("CNPJ/CPF", valor(pedido.getFornecedor() != null
+                        ? pedido.getFornecedor().getDocumento()
+                        : null)),
+                new Campo("Tipo chave PIX", valor(pedido.getFornecedor() != null
+                        ? pedido.getFornecedor().getTipoChavePix()
+                        : null)),
+                new Campo("Chave PIX", valor(pedido.getFornecedor() != null
+                        ? pedido.getFornecedor().getChavePix()
+                        : null)),
+                new Campo("Contato", valor(pedido.getFornecedor() != null
+                        ? pedido.getFornecedor().getContato()
+                        : pedido.getContato())),
+                new Campo("Telefone", valor(pedido.getFornecedor() != null
+                        ? pedido.getFornecedor().getTelefone()
+                        : pedido.getContato()))
+        ));
 
         secao(documento, "Dados do Solicitante");
         camposCompactos(documento, List.of(
@@ -434,8 +431,10 @@ public class RelatorioService {
 
         secao(documento, "Itens do Pedido", Element.ALIGN_CENTER);
         List<String[]> linhas = new ArrayList<>();
+        int numero = 1;
         for (PedidoItem item : pedido.getItens()) {
             linhas.add(new String[]{
+                    String.valueOf(numero++),
                     item.getDescricao(),
                     item.getQuantidade().stripTrailingZeros().toPlainString(),
                     item.getUnidade(),
@@ -443,8 +442,8 @@ public class RelatorioService {
             });
         }
         tabela(documento,
-                new String[]{"Descrição", "Quantidade", "Unidade", "Observação"},
-                new float[]{0.46f, 0.14f, 0.12f, 0.28f},
+                new String[]{"#", "Descrição", "Quantidade", "Unidade", "Observação"},
+                new float[]{0.06f, 0.42f, 0.13f, 0.11f, 0.28f},
                 linhas);
 
         documento.close();
@@ -458,6 +457,21 @@ public class RelatorioService {
 
     private Document iniciar(ByteArrayOutputStream saida, String usuario,
                              String titulo, String subtitulo, boolean linhaSeparadora) {
+        return iniciar(saida, usuario, titulo, subtitulo, null, null, linhaSeparadora);
+    }
+
+    /**
+     * Cabeçalho com a obra e a data de criação do documento, usados nos
+     * relatórios que não trazem esses dados no corpo.
+     */
+    private Document iniciar(ByteArrayOutputStream saida, String usuario, String titulo,
+                             String subtitulo, String obra, LocalDateTime criadoEm) {
+        return iniciar(saida, usuario, titulo, subtitulo, obra, criadoEm, true);
+    }
+
+    private Document iniciar(ByteArrayOutputStream saida, String usuario, String titulo,
+                             String subtitulo, String obra, LocalDateTime criadoEm,
+                             boolean linhaSeparadora) {
         LocalDateTime geradoEm = LocalDateTime.now();
         Document documento = new Document(PageSize.A4, 52, 52, 48, 64);
         PdfWriter writer = PdfWriter.getInstance(documento, saida);
@@ -466,12 +480,13 @@ public class RelatorioService {
         documento.addAuthor(usuario == null || usuario.isBlank() ? "Sistema" : usuario);
         documento.addCreator("SGO");
         documento.open();
-        cabecalho(documento, titulo, subtitulo, geradoEm, linhaSeparadora);
+        cabecalho(documento, titulo, subtitulo, geradoEm, obra, criadoEm, linhaSeparadora);
         return documento;
     }
 
     private void cabecalho(Document documento, String titulo, String subtitulo,
-                           LocalDateTime geradoEm, boolean linhaSeparadora) {
+                           LocalDateTime geradoEm, String obra, LocalDateTime criadoEm,
+                           boolean linhaSeparadora) {
         Paragraph paragrafoTitulo = new Paragraph(titulo, FONTE_TITULO);
         paragrafoTitulo.setAlignment(Element.ALIGN_CENTER);
         paragrafoTitulo.setSpacingAfter(2);
@@ -484,11 +499,20 @@ public class RelatorioService {
             documento.add(paragrafoSubtitulo);
         }
 
-        Paragraph paragrafoGerado = new Paragraph(
-                "Gerado em " + geradoEm.format(DATA_HORA), FONTE_GERADO);
-        paragrafoGerado.setAlignment(Element.ALIGN_CENTER);
-        paragrafoGerado.setSpacingAfter(0);
-        documento.add(paragrafoGerado);
+        if (obra != null && !obra.isBlank()) {
+            Paragraph paragrafoObra = new Paragraph(obra, FONTE_GERADO);
+            paragrafoObra.setAlignment(Element.ALIGN_CENTER);
+            paragrafoObra.setSpacingAfter(0);
+            documento.add(paragrafoObra);
+        }
+
+        if (criadoEm != null) {
+            Paragraph paragrafoData = new Paragraph(
+                    "Data de criação: " + criadoEm.format(DATA_HORA), FONTE_GERADO);
+            paragrafoData.setAlignment(Element.ALIGN_CENTER);
+            paragrafoData.setSpacingAfter(0);
+            documento.add(paragrafoData);
+        }
 
         if (linhaSeparadora) {
             linha(documento, 8, 12);
@@ -594,6 +618,49 @@ public class RelatorioService {
         celula.setPaddingRight(rotulo ? 4 : (colunaDireita ? 0 : 12));
         celula.setVerticalAlignment(Element.ALIGN_MIDDLE);
         return celula;
+    }
+
+    /**
+     * Duas colunas independentes de rótulo/valor: a esquerda e a direita são
+     * empilhadas separadamente, cada uma com suas próprias linhas horizontais.
+     */
+    private void camposDuasColunas(Document documento, List<Campo> esquerda,
+                                   List<Campo> direita) {
+        int linhas = Math.max(esquerda.size(), direita.size());
+        if (linhas == 0) {
+            return;
+        }
+
+        PdfPTable tabela = new PdfPTable(new float[]{0.20f, 0.30f, 0.20f, 0.30f});
+        tabela.setWidthPercentage(100);
+        tabela.setSpacingBefore(2);
+        tabela.setSpacingAfter(4);
+
+        for (int i = 0; i < linhas; i++) {
+            int borda = i == 0 ? Rectangle.TOP | Rectangle.BOTTOM : Rectangle.BOTTOM;
+            Campo itemEsquerda = i < esquerda.size() ? esquerda.get(i) : null;
+            Campo itemDireita = i < direita.size() ? direita.get(i) : null;
+
+            if (itemEsquerda == null) {
+                PdfPCell vazio = celulaCompacta("", FONTE_VALOR, Rectangle.NO_BORDER, false, false);
+                vazio.setColspan(2);
+                tabela.addCell(vazio);
+            } else {
+                tabela.addCell(celulaCompacta(itemEsquerda.rotulo(), FONTE_ROTULO, borda, false, true));
+                tabela.addCell(celulaCompacta(itemEsquerda.valor(), FONTE_VALOR, borda, false, false));
+            }
+
+            if (itemDireita == null) {
+                PdfPCell vazio = celulaCompacta("", FONTE_VALOR, borda, true, false);
+                vazio.setColspan(2);
+                tabela.addCell(vazio);
+            } else {
+                tabela.addCell(celulaCompacta(itemDireita.rotulo(), FONTE_ROTULO, borda, true, true));
+                tabela.addCell(celulaCompacta(itemDireita.valor(), FONTE_VALOR, borda, true, false));
+            }
+        }
+
+        documento.add(tabela);
     }
 
     /**

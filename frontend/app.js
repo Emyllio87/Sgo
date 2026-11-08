@@ -30,6 +30,7 @@ const estado = {
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmt = (valor) => moeda.format(Number(valor || 0));
 const dataBr = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '—');
+const dataIsoBr = (iso) => (iso ? dataBr(String(iso).split('T')[0]) : '—');
 const isoLocal = (data) => {
     const local = new Date(data.getTime() - data.getTimezoneOffset() * 60000);
     return local.toISOString().slice(0, 10);
@@ -125,6 +126,7 @@ function rotuloTipoPix(tipo) {
 const ROTULOS_STATUS_PEDIDO = {
     ENVIADO: 'Enviado para Cotação',
     VIROU_ORDEM: 'Solicitação Pagamento Gerada',
+    PEDIDO_FATURADO: 'Pedido Faturado',
     CANCELADO: 'Cancelado'
 };
 
@@ -139,8 +141,34 @@ function rotuloStatusPedido(status) {
     return ROTULOS_STATUS_PEDIDO[status] || status;
 }
 
+/** Aceita tanto os valores do enum quanto textos já traduzidos vindos da API. */
+function pedidoCancelado(status) {
+    const texto = String(status ?? '').normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+    return texto === 'CANCELADO' || texto === 'CANCELADA' || texto === 'CANCELED'
+        || texto.includes('CANCELAD');
+}
+
+function pedidoFaturado(status) {
+    const texto = String(status ?? '').trim().toUpperCase();
+    return texto === 'PEDIDO_FATURADO' || texto === 'FATURADO';
+}
+
+function pedidoVirouOrdem(status) {
+    return String(status ?? '').trim().toUpperCase() === 'VIROU_ORDEM';
+}
+
+function pedidoEnviado(status) {
+    return String(status ?? '').trim().toUpperCase() === 'ENVIADO';
+}
+
 function rotuloStatusOrdem(status) {
     return ROTULOS_STATUS_ORDEM[status] || status;
+}
+
+function ordemCancelada(status) {
+    return String(status ?? '').normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').trim().toUpperCase().includes('CANCELAD');
 }
 
 const ROTULOS_CATEGORIA_DESPESA = {
@@ -442,51 +470,6 @@ async function abrirPdf(caminho) {
     }
     const blob = await resposta.blob();
     window.open(URL.createObjectURL(blob), '_blank');
-}
-
-async function compartilharPdf(caminho, nomeArquivo) {
-    if (!navigator.share || !navigator.canShare) {
-        return false;
-    }
-    const resposta = await fetch('/api' + caminho);
-    if (!resposta.ok) {
-        return false;
-    }
-    const blob = await resposta.blob();
-    const arquivo = new File([blob], nomeArquivo, { type: 'application/pdf' });
-    if (!navigator.canShare({ files: [arquivo] })) {
-        return false;
-    }
-    try {
-        await navigator.share({ files: [arquivo], title: nomeArquivo });
-    } catch (falha) {
-        if (falha.name !== 'AbortError') {
-            throw falha;
-        }
-    }
-    return true;
-}
-
-async function baixarPdf(caminho, nomeArquivo) {
-    const resposta = await fetch('/api' + caminho);
-    if (!resposta.ok) {
-        return false;
-    }
-    const blob = await resposta.blob();
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = nomeArquivo;
-    link.click();
-    URL.revokeObjectURL(link.href);
-    return true;
-}
-
-async function compartilharPdfPedido(id) {
-    return compartilharPdf(`/pedidos/${id}/pdf`, `pedido-${id}.pdf`);
-}
-
-async function baixarPdfPedido(id) {
-    return baixarPdf(`/pedidos/${id}/pdf`, `pedido-${id}.pdf`);
 }
 
 async function baixarArquivo(caminho, nome, mensagem = 'Download gerado.') {
@@ -1548,6 +1531,15 @@ $('#form-filtro-pagamentos')?.addEventListener('submit', (evento) => {
     carregarPagamentos().catch(erro);
 });
 
+$('#btn-limpar-filtro-pagamentos')?.addEventListener('click', () => {
+    $('#filtro-tipo').value = '';
+    $('#filtro-status').value = '';
+    $('#filtro-inicio').value = '';
+    $('#filtro-fim').value = '';
+    estado.paginas.pagamentos = 0;
+    carregarPagamentos().catch(erro);
+});
+
 $('#exportar-pagamentos')?.addEventListener('click', () => {
     const parametros = new URLSearchParams();
     if (estado.obraId) parametros.set('obraId', estado.obraId);
@@ -1576,40 +1568,85 @@ async function carregarPagamentos() {
     $('#lista-pagamentos').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhum pagamento encontrado.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr>${mostrarObra ? '<th>Obra</th>' : ''}<th>Favorecido</th><th>Tipo</th><th>Valor</th><th>Período</th><th>PIX</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+             <thead><tr>${mostrarObra ? '<th>Obra</th>' : ''}<th>Favorecido</th><th>Tipo</th><th>Valor</th><th>Data Pagamento</th><th>Período</th><th>PIX</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${itens.map((p) => `
                <tr>
                  ${mostrarObra ? `<td>${esc(obraDoRegistro(p))}</td>` : ''}
                  <td>${esc(p.favorecido)}</td>
                  <td>${p.tipo === 'DIARIA' ? 'Diária' : 'Ordem de compra'}</td>
                  <td>${fmt(p.valor)}</td>
+                 <td>${dataIsoBr(p.pagoEm || p.criadoEm)}</td>
                  <td>${p.periodoInicio ? dataBr(p.periodoInicio) + ' a ' + dataBr(p.periodoFim) : '—'}</td>
                  <td>${p.chavePix ? esc(p.chavePix) : '<span class="text-muted">oculto</span>'}</td>
                  <td><span class="badge text-bg-${p.status === 'PAGO' ? 'success' : 'warning'}">${p.status}</span></td>
                  <td class="text-end">
                    ${p.status === 'PENDENTE' && podePagar
-                    ? `<button class="btn btn-sm btn-success" data-pagar="${p.id}">
-                         <i class="bi bi-check2-circle me-1"></i>Pagar</button>
-                       <button class="btn btn-sm btn-outline-danger" data-excluir-pagamento="${p.id}">
-                         <i class="bi bi-trash me-1"></i>Excluir</button>` : ''}
+                    ? `<button class="btn btn-sm btn-success" data-pagar="${p.id}"
+                              data-favorecido="${esc(p.favorecido)}">
+                         <i class="bi bi-calendar-check me-1"></i>Pagar</button>` : ''}
+                   ${podePagar
+                    ? `<button class="btn btn-sm btn-outline-danger" data-excluir-pagamento="${p.id}"
+                              data-status="${p.status}" title="Excluir pagamento">
+                         <i class="bi bi-trash me-1"></i>Excluir pagamento</button>` : ''}
                  </td>
                </tr>`).join('')}</tbody>
            </table>`;
     renderPaginacao('#paginacao-pagamentos', 'pagamentos', total);
 }
 
+function abrirModalPagamento(id, favorecido) {
+    if (!$('#modal-pagar-pagamento')) return false;
+    $('#pagar-pagamento-id').value = id;
+    $('#pagar-pagamento-favorecido').textContent = favorecido || '';
+    const data = $('#pagar-data');
+    data.max = hoje();
+    data.value = hoje();
+    bootstrap.Modal.getOrCreateInstance($('#modal-pagar-pagamento')).show();
+    return true;
+}
+
+$('#form-pagar-pagamento')?.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const id = $('#pagar-pagamento-id').value;
+    const data = $('#pagar-data').value;
+    if (!data) {
+        notificar('Selecione a data do pagamento.', 'warning');
+        return;
+    }
+    if (data > hoje()) {
+        notificar('A data do pagamento não pode ser futura.', 'warning');
+        return;
+    }
+    const botao = $('#btn-confirmar-pagamento');
+    botao.disabled = true;
+    try {
+        await api(`/pagamentos/${id}/pagar?data=${encodeURIComponent(data)}`, { method: 'POST' });
+        bootstrap.Modal.getOrCreateInstance($('#modal-pagar-pagamento')).hide();
+        notificar('Pagamento realizado e gasto registrado.');
+        await carregarPagamentos();
+    } catch (e) {
+        erro(e);
+    } finally {
+        botao.disabled = false;
+    }
+});
+
 $('#lista-pagamentos')?.addEventListener('click', async (evento) => {
     const pagar = evento.target.closest('[data-pagar]');
     const excluirPagamento = evento.target.closest('[data-excluir-pagamento]');
     try {
         if (pagar) {
+            if (abrirModalPagamento(pagar.dataset.pagar, pagar.dataset.favorecido)) return;
             if (!confirm('Confirmar pagamento? Um gasto será gerado.')) return;
             await api(`/pagamentos/${pagar.dataset.pagar}/pagar`, { method: 'POST' });
             notificar('Pagamento realizado e gasto registrado.');
             await carregarPagamentos();
         }
         if (excluirPagamento) {
-            if (!confirm('Excluir este pagamento pendente? Esta ação não pode ser desfeita.')) return;
+            const pago = excluirPagamento.dataset.status === 'PAGO';
+            if (!confirm(pago
+                ? 'Excluir este pagamento já realizado? O gasto gerado será removido e os status serão revertidos.'
+                : 'Excluir este pagamento pendente? Esta ação não pode ser desfeita.')) return;
             await api(`/pagamentos/${excluirPagamento.dataset.excluirPagamento}`, { method: 'DELETE' });
             notificar('Pagamento excluído.');
             await carregarPagamentos();
@@ -1871,24 +1908,29 @@ function renderPedidos(pedidos) {
                  ${mostrarObra ? `<td>${esc(obraDoRegistro(p))}</td>` : ''}
                  <td>${esc(p.destinatarioNome || (p.fornecedor && p.fornecedor.nome) || '—')}</td>
                  <td>${p.itens.length}</td>
-                 <td><span class="badge text-bg-secondary">${rotuloStatusPedido(p.status)}</span></td>
+                 <td><span class="badge text-bg-${
+                        pedidoFaturado(p.status) ? 'success'
+                            : pedidoCancelado(p.status) ? 'danger' : 'secondary'
+                    }">${rotuloStatusPedido(p.status)}</span></td>
                  <td class="text-end text-nowrap">
-                   <button class="btn btn-sm btn-outline-success" data-whatsapp="${p.id}">
-                     <i class="bi bi-whatsapp me-1"></i>WhatsApp</button>
                    <button class="btn btn-sm btn-outline-dark" data-pdf-pedido="${p.id}">
                      <i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
-                   ${p.status === 'ENVIADO'
+                   ${!pedidoCancelado(p.status) && !pedidoFaturado(p.status)
                     ? `<button class="btn btn-sm btn-outline-secondary" data-editar-pedido="${p.id}">
                        <i class="bi bi-pencil-square me-1"></i>Editar</button>` : ''}
-                   ${p.status !== 'VIROU_ORDEM'
-                    ? `<button class="btn btn-sm btn-outline-danger" data-excluir-pedido="${p.id}">
+                   ${!pedidoFaturado(p.status)
+                    ? `<button class="btn btn-sm btn-outline-danger" data-excluir-pedido="${p.id}"
+                             data-status="${p.status}">
                        <i class="bi bi-trash me-1"></i>Excluir</button>` : ''}
-                   ${p.status === 'ENVIADO' && p.fornecedor
+                   ${pedidoEnviado(p.status) && p.fornecedor
                     ? `<button class="btn btn-sm btn-outline-primary" data-gerar-ordem="${p.id}">
                        <i class="bi bi-arrow-right-circle me-1"></i>Gerar ordem</button>` : ''}
-                   ${p.status === 'ENVIADO'
+                   ${pedidoEnviado(p.status)
                     ? `<button class="btn btn-sm btn-outline-danger" data-cancelar-pedido="${p.id}">
                        <i class="bi bi-x-octagon me-1"></i>Cancelar pedido</button>` : ''}
+                   ${pedidoCancelado(p.status)
+                    ? `<button class="btn btn-sm btn-outline-success" data-reativar-pedido="${p.id}">
+                       <i class="bi bi-arrow-counterclockwise me-1"></i>Reativar pedido</button>` : ''}
                  </td>
                </tr>`).join('')}</tbody>
            </table>`;
@@ -1899,12 +1941,13 @@ function renderOrdens(ordens) {
     $('#lista-ordens').innerHTML = ordens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhuma ordem cadastrada.</p>'
         : `<table class="table table-sm align-middle">
-             <thead><tr><th>Número</th>${mostrarObra ? '<th>Obra</th>' : ''}<th>Fornecedor</th><th>Descrição</th><th>Valor</th><th>Status</th><th>Anexo</th><th class="text-end">Ações</th></tr></thead>
+             <thead><tr><th>Número</th>${mostrarObra ? '<th>Obra</th>' : ''}<th>Fornecedor</th><th>Assunto</th><th>Valor</th><th>Status</th><th>Anexo</th><th class="text-end">Ações</th></tr></thead>
              <tbody>${ordens.map((o) => `
                <tr>
                  <td><strong>${esc(o.numero)}</strong></td>
                  ${mostrarObra ? `<td>${esc(obraDoRegistro(o))}</td>` : ''}
                  <td>${esc(o.fornecedor.nome)}</td>
+                 <td>${esc(o.assunto || '—')}</td>
                  <td>${fmt(o.valorTotal)}</td>
                  <td><span class="badge text-bg-${
                         o.status === 'PAGA' ? 'success' : o.status === 'CANCELADA' ? 'danger' : 'secondary'
@@ -1928,10 +1971,14 @@ function renderOrdens(ordens) {
                            <i class="bi bi-paperclip me-1"></i>Anexo</button>
                            <button class="btn btn-sm btn-outline-secondary" data-camera-ordem="${o.id}">
                            <i class="bi bi-camera me-1"></i>Foto</button>` : ''}
-                   <button class="btn btn-sm btn-outline-success" data-whatsapp-ordem="${o.id}">
-                     <i class="bi bi-whatsapp me-1"></i>WhatsApp</button>
+                   ${o.status !== 'PAGA' && o.anexoCaminho
+                        ? `<button class="btn btn-sm btn-outline-danger" data-remover-anexo-ordem="${o.id}">
+                           <i class="bi bi-x-circle me-1"></i>Remover anexo</button>` : ''}
                    <button class="btn btn-sm btn-outline-dark" data-pdf-ordem="${o.id}">
                      <i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
+                   ${ordemCancelada(o.status)
+                        ? `<button class="btn btn-sm btn-outline-success" data-reativar-ordem="${o.id}">
+                         <i class="bi bi-arrow-counterclockwise me-1"></i>Reativar</button>` : ''}
                    ${o.status !== 'PAGA'
                         ? `<button class="btn btn-sm btn-outline-danger" data-excluir-ordem="${o.id}">
                          <i class="bi bi-trash me-1"></i>Excluir</button>` : ''}
@@ -1978,12 +2025,14 @@ $('#form-ordem')?.addEventListener('submit', async (evento) => {
         }
         const editando = estado.editando.ordem;
         const arquivo = $('#ordem-anexo').files[0] || arquivoOrdemCamera;
+        const assunto = $('#ordem-assunto').value.trim() || null;
         const ordem = editando
             ? await api(`/ordens/${editando}`, {
                 method: 'PUT',
                 body: JSON.stringify({
                     fornecedorId: Number($('#ordem-fornecedor').value),
-                    valorTotal: valor
+                    valorTotal: valor,
+                    assunto
                 })
             })
             : await api('/ordens', {
@@ -1991,7 +2040,8 @@ $('#form-ordem')?.addEventListener('submit', async (evento) => {
                 body: JSON.stringify({
                     obraId: estado.obraId,
                     fornecedorId: Number($('#ordem-fornecedor').value),
-                    valorTotal: valor
+                    valorTotal: valor,
+                    assunto
                 })
             });
         let falhaAnexo = null;
@@ -2025,6 +2075,7 @@ function editarOrdem(ordem) {
     }
     fornecedor.value = String(ordem.fornecedor.id);
     $('#ordem-valor').value = formatarValorInput(ordem.valorTotal);
+    $('#ordem-assunto').value = ordem.assunto || '';
     $('#ordem-anexo').value = '';
     arquivoOrdemCamera = null;
     $('#titulo-form-ordem').innerHTML = '<i class="bi bi-pencil-square me-1"></i>Editar solicitação de pagamento';
@@ -2036,6 +2087,7 @@ function editarOrdem(ordem) {
 function limparFormOrdem() {
     estado.editando.ordem = null;
     $('#ordem-valor').value = '';
+    $('#ordem-assunto').value = '';
     $('#ordem-anexo').value = '';
     arquivoOrdemCamera = null;
     $('#titulo-form-ordem').innerHTML = '<i class="bi bi-plus-circle me-1"></i>Nova solicitação de pagamento';
@@ -2046,37 +2098,25 @@ function limparFormOrdem() {
 $('#btn-cancelar-edicao-ordem')?.addEventListener('click', limparFormOrdem);
 
 $('#lista-pedidos')?.addEventListener('click', async (evento) => {
-    const whatsapp = evento.target.closest('[data-whatsapp]');
     const gerar = evento.target.closest('[data-gerar-ordem]');
     const cancelar = evento.target.closest('[data-cancelar-pedido]');
+    const reativar = evento.target.closest('[data-reativar-pedido]');
     const editar = evento.target.closest('[data-editar-pedido]');
     const excluir = evento.target.closest('[data-excluir-pedido]');
     const pdf = evento.target.closest('[data-pdf-pedido]');
     try {
-        if (whatsapp) {
-            const id = whatsapp.dataset.whatsapp;
-            try {
-                await api(`/pedidos/${id}/whatsapp/enviar`, { method: 'POST' });
-                notificar('PDF do pedido enviado pelo WhatsApp.');
-            } catch (falha) {
-                if (await compartilharPdfPedido(id)) {
-                    notificar('PDF do pedido compartilhado.');
-                } else if (await baixarPdfPedido(id)) {
-                    const { link } = await api(`/pedidos/${id}/whatsapp`);
-                    window.open(String(link).split('?')[0], '_blank');
-                    notificar('PDF baixado. Anexe o arquivo na conversa do WhatsApp.', 'warning');
-                } else {
-                    throw falha;
-                }
-            }
-        }
         if (editar) {
             const pedido = await api(`/pedidos/${editar.dataset.editarPedido}`);
             editarPedido(pedido);
         }
         if (excluir) {
             const id = Number(excluir.dataset.excluirPedido);
-            if (!confirm('Excluir este pedido? Esta ação não pode ser desfeita.')) return;
+            if (pedidoVirouOrdem(excluir.dataset.status)) {
+                if (!confirm('Este pedido já gerou solicitação de pagamento. '
+                        + 'Excluir o pedido também cancela a solicitação pendente. Continuar?')) return;
+            } else if (!confirm('Excluir este pedido? Esta ação não pode ser desfeita.')) {
+                return;
+            }
             await api(`/pedidos/${id}`, { method: 'DELETE' });
             notificar('Pedido excluído.');
             if (estado.editando.pedido === id) limparFormPedido();
@@ -2102,6 +2142,12 @@ $('#lista-pedidos')?.addEventListener('click', async (evento) => {
             notificar('Pedido cancelado.');
             await carregarCompras();
         }
+        if (reativar) {
+            if (!confirm('Reativar este pedido cancelado? Ele voltará a ficar disponível.')) return;
+            await api(`/pedidos/${reativar.dataset.reativarPedido}/reativar`, { method: 'POST' });
+            notificar('Pedido reativado.');
+            await carregarCompras();
+        }
         if (pdf) {
             await abrirPdf(`/pedidos/${pdf.dataset.pdfPedido}/pdf`);
         }
@@ -2116,7 +2162,8 @@ $('#lista-ordens')?.addEventListener('click', async (evento) => {
     const anexar = evento.target.closest('[data-anexar]');
     const camera = evento.target.closest('[data-camera-ordem]');
     const editar = evento.target.closest('[data-editar-ordem]');
-    const whatsapp = evento.target.closest('[data-whatsapp-ordem]');
+    const removerAnexo = evento.target.closest('[data-remover-anexo-ordem]');
+    const reativar = evento.target.closest('[data-reativar-ordem]');
     const excluir = evento.target.closest('[data-excluir-ordem]');
     const pdf = evento.target.closest('[data-pdf-ordem]');
     try {
@@ -2157,22 +2204,17 @@ $('#lista-ordens')?.addEventListener('click', async (evento) => {
             const ordem = await api(`/ordens/${editar.dataset.editarOrdem}`);
             editarOrdem(ordem);
         }
-        if (whatsapp) {
-            const id = whatsapp.dataset.whatsappOrdem;
-            try {
-                await api(`/ordens/${id}/whatsapp/enviar`, { method: 'POST' });
-                notificar('PDF da solicitação enviado pelo WhatsApp.');
-            } catch (falha) {
-                if (await compartilharPdf(`/ordens/${id}/pdf`, `solicitacao-${id}.pdf`)) {
-                    notificar('PDF da solicitação compartilhado.');
-                } else if (await baixarPdf(`/ordens/${id}/pdf`, `solicitacao-${id}.pdf`)) {
-                    const { link } = await api(`/ordens/${id}/whatsapp`);
-                    window.open(String(link).split('?')[0], '_blank');
-                    notificar('PDF baixado. Anexe o arquivo na conversa do WhatsApp.', 'warning');
-                } else {
-                    throw falha;
-                }
-            }
+        if (removerAnexo) {
+            if (!confirm('Remover o anexo desta solicitação de pagamento?')) return;
+            await api(`/ordens/${removerAnexo.dataset.removerAnexoOrdem}/anexo`, { method: 'DELETE' });
+            notificar('Anexo removido.');
+            await carregarCompras();
+        }
+        if (reativar) {
+            if (!confirm('Reativar esta solicitação cancelada? Ela voltará para o status Criada.')) return;
+            await api(`/ordens/${reativar.dataset.reativarOrdem}/reativar`, { method: 'POST' });
+            notificar('Solicitação reativada.');
+            await carregarCompras();
         }
         if (excluir) {
             if (!confirm('Excluir esta solicitação de pagamento? Esta ação não pode ser desfeita.')) return;
@@ -2379,6 +2421,10 @@ async function mostrarPrestacao(id) {
                       <i class="bi bi-paperclip me-1"></i>Anexo</button>
                     <button class="btn btn-sm btn-outline-secondary" data-camera-lancamento="${l.numero}" data-prestacao="${id}">
                       <i class="bi bi-camera me-1"></i>Foto</button>
+                    ${l.anexoCaminho
+                      ? `<button class="btn btn-sm btn-outline-danger" data-remover-anexo-lancamento="${l.numero}"
+                                 data-prestacao="${id}" title="Remover anexo">
+                           <i class="bi bi-x-circle me-1"></i>Remover anexo</button>` : ''}
                     <button class="btn btn-sm btn-outline-danger" data-excluir-lancamento="${l.numero}" data-prestacao="${id}"
                             title="Excluir lançamento" aria-label="Excluir lançamento"><i class="bi bi-trash"></i></button>` : ''}
                 </td>
@@ -2688,8 +2734,17 @@ $('#detalhe-prestacao')?.addEventListener('click', async (evento) => {
     const editar = evento.target.closest('[data-editar-lancamento]');
     const excluir = evento.target.closest('[data-excluir-lancamento]');
     const anexo = evento.target.closest('[data-anexo-lancamento]');
+    const removerAnexo = evento.target.closest('[data-remover-anexo-lancamento]');
     const camera = evento.target.closest('[data-camera-lancamento]');
     try {
+        if (removerAnexo) {
+            if (!confirm('Remover o anexo deste lançamento?')) return;
+            await api(`/prestacoes/${removerAnexo.dataset.prestacao}/lancamentos/`
+                + `${removerAnexo.dataset.removerAnexoLancamento}/anexo`, { method: 'DELETE' });
+            notificar('Anexo removido.');
+            await carregarPrestacoes();
+            return;
+        }
         if (editar) {
             const numero = Number(editar.dataset.editarLancamento);
             const lancamento = estado.prestacaoDetalhe?.lancamentos

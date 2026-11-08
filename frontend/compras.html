@@ -42,11 +42,11 @@
                                     <select class="form-select" id="pedido-fornecedor"></select>
                                 </div>
                                 <div class="col-md-3 d-none" id="campo-avulso-nome">
-                                    <label class="form-label small">Nome</label>
+                                    <label class="form-label small">Nome (opcional)</label>
                                     <input class="form-control" id="pedido-nome">
                                 </div>
                                 <div class="col-md-3 d-none" id="campo-avulso-contato">
-                                    <label class="form-label small">Contato</label>
+                                    <label class="form-label small">Contato (opcional)</label>
                                     <input class="form-control" id="pedido-contato">
                                 </div>
                                 <div class="col-12 d-none" id="campos-fornecedor">
@@ -103,6 +103,11 @@
                                     <label class="form-label small">Fornecedor</label>
                                     <select class="form-select" id="ordem-fornecedor"></select>
                                 </div>
+                                <div class="col-12">
+                                    <label class="form-label small" for="ordem-assunto">Assunto</label>
+                                    <input type="text" class="form-control" id="ordem-assunto" maxlength="160"
+                                           placeholder="Assunto da solicitação de pagamento (opcional)">
+                                </div>
                                 <div class="col-md-3">
                                     <label class="form-label small">Valor total</label>
                                     <input type="text" inputmode="decimal" class="form-control" id="ordem-valor"
@@ -140,6 +145,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="layout.js?v=6"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=62"></script>
 </body>
 </html>

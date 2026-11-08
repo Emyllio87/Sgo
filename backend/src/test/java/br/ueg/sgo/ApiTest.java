@@ -237,6 +237,47 @@ class ApiTest extends TesteBase {
     }
 
     @Test
+    @DisplayName("CT-IMP-120 - pagar via HTTP aceita a data informada e recusa data futura")
+    void pagarHttpComData() throws Exception {
+        Obra obra = obra("Obra A");
+        Funcionario funcionario = funcionario(obra);
+        Usuario gestor = usuario(Perfil.GESTOR, obra);
+        Usuario financeiro = usuario(Perfil.FINANCEIRO, obra);
+        LocalDate dataPagamento = LocalDate.now().minusDays(3);
+
+        diariaService.lancar(sessao(gestor), funcionario.getId(), LocalDate.now().minusDays(1),
+                null, null, null);
+        Pagamento pagamento = diariaService.fechar(sessao(financeiro), funcionario.getId(),
+                LocalDate.now().minusDays(1), LocalDate.now().minusDays(1));
+        entrar(financeiro);
+
+        mockMvc.perform(alterando(post("/api/pagamentos/{id}/pagar", pagamento.getId())
+                        .param("data", dataPagamento.toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(dataPagamento.toString()));
+    }
+
+    @Test
+    @DisplayName("CT-IMP-121 - data de pagamento futura é recusada via HTTP")
+    void pagarHttpDataFutura() throws Exception {
+        Obra obra = obra("Obra A");
+        Funcionario funcionario = funcionario(obra);
+        Usuario gestor = usuario(Perfil.GESTOR, obra);
+        Usuario financeiro = usuario(Perfil.FINANCEIRO, obra);
+
+        diariaService.lancar(sessao(gestor), funcionario.getId(), LocalDate.now().minusDays(1),
+                null, null, null);
+        Pagamento pagamento = diariaService.fechar(sessao(financeiro), funcionario.getId(),
+                LocalDate.now().minusDays(1), LocalDate.now().minusDays(1));
+        entrar(financeiro);
+
+        mockMvc.perform(alterando(post("/api/pagamentos/{id}/pagar", pagamento.getId())
+                        .param("data", LocalDate.now().plusDays(1).toString())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("a data do pagamento não pode ser futura"));
+    }
+
+    @Test
     @DisplayName("CT78 - requisição sem sessão recebe 401")
     void semSessao() throws Exception {
         mockMvc.perform(get("/api/obras"))

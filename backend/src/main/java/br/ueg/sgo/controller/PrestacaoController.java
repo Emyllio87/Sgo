@@ -122,6 +122,13 @@ public class PrestacaoController {
                 .body(arquivo);
     }
 
+    @DeleteMapping("/{id}/lancamentos/{numero}/anexo")
+    public PrestacaoLancamento removerAnexo(Sessao sessao,
+                                            @PathVariable Long id,
+                                            @PathVariable int numero) {
+        return prestacoes.removerAnexo(sessao, id, numero);
+    }
+
     @DeleteMapping("/{id}/lancamentos/{numero}")
     public void excluir(Sessao sessao,
                         @PathVariable Long id, @PathVariable int numero) {

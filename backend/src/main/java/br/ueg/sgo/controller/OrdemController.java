@@ -39,13 +39,24 @@ public class OrdemController {
 
     public record OrdemRequest(Long obraId, Long pedidoId, Long fornecedorId,
                                BigDecimal valorTotal, String anexoCaminho, String anexoTipo,
-                               Long anexoTamanho) {
+                               Long anexoTamanho, String descricao, String assunto) {
+
+        public OrdemRequest(Long obraId, Long pedidoId, Long fornecedorId, BigDecimal valorTotal,
+                            String anexoCaminho, String anexoTipo, Long anexoTamanho) {
+            this(obraId, pedidoId, fornecedorId, valorTotal, anexoCaminho, anexoTipo,
+                    anexoTamanho, null, null);
+        }
     }
 
     public record AnexoRequest(String caminho, String tipo) {
     }
 
-    public record OrdemUpdateRequest(Long fornecedorId, BigDecimal valorTotal) {
+    public record OrdemUpdateRequest(Long fornecedorId, BigDecimal valorTotal, String descricao,
+                                     String assunto) {
+
+        public OrdemUpdateRequest(Long fornecedorId, BigDecimal valorTotal) {
+            this(fornecedorId, valorTotal, null, null);
+        }
     }
 
     public record LinkResponse(String link, String texto) {
@@ -71,7 +82,7 @@ public class OrdemController {
                                   @RequestBody OrdemRequest req) {
         return ordens.criarOrdem(sessao, req.obraId(), req.pedidoId(),
                 req.fornecedorId(), req.valorTotal(), req.anexoCaminho(), req.anexoTipo(),
-                req.anexoTamanho());
+                req.anexoTamanho(), req.descricao(), req.assunto());
     }
 
     @GetMapping("/{id}")
@@ -82,7 +93,8 @@ public class OrdemController {
     @PutMapping("/{id}")
     public OrdemCompra atualizar(Sessao sessao, @PathVariable Long id,
                                  @RequestBody OrdemUpdateRequest req) {
-        return ordens.atualizar(sessao, id, req.fornecedorId(), req.valorTotal());
+        return ordens.atualizar(sessao, id, req.fornecedorId(), req.valorTotal(),
+                req.descricao(), req.assunto());
     }
 
     @PostMapping("/{id}/aprovar")
@@ -155,6 +167,11 @@ public class OrdemController {
     @DeleteMapping("/{id}/anexo")
     public OrdemCompra removerAnexo(Sessao sessao, @PathVariable Long id) {
         return ordens.removerAnexo(sessao, id);
+    }
+
+    @PostMapping("/{id}/reativar")
+    public OrdemCompra reativar(Sessao sessao, @PathVariable Long id) {
+        return ordens.reativar(sessao, id);
     }
 
     @DeleteMapping("/{id}")

@@ -389,6 +389,28 @@ public class PrestacaoService {
     }
 
     @Transactional
+    public PrestacaoLancamento removerAnexo(Sessao sessao, Long prestacaoId, int numero) {
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+
+        Prestacao prestacao = prestacoes.findById(prestacaoId)
+                .orElseThrow(() -> new NaoEncontradoException("prestação não encontrada"));
+        acesso.exigirObra(sessao, prestacao.getObra().getId());
+
+        if (prestacao.getStatus() != StatusPrestacao.ABERTA) {
+            throw new RegraNegocioException("prestação fechada não permite remover anexo");
+        }
+        PrestacaoLancamento lancamento = lancamentos.findByPrestacaoIdAndNumero(prestacaoId, numero)
+                .orElseThrow(() -> new NaoEncontradoException("lançamento não encontrado"));
+        String anterior = lancamento.getAnexoCaminho();
+        lancamento.setAnexoCaminho(null);
+        lancamento.setAnexoTipo(null);
+        lancamento.setAnexoTamanho(null);
+        PrestacaoLancamento salvo = lancamentos.save(lancamento);
+        auditoria.registrar("PRESTACAO", prestacaoId, "anexo", anterior, null, sessao.usuarioId());
+        return salvo;
+    }
+
+    @Transactional
     public Resumo fechar(Sessao sessao, Long prestacaoId) {
         acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.FINANCEIRO, Perfil.ADMIN);
 

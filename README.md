@@ -172,12 +172,12 @@ conforme a política.
 
 ### WhatsApp
 
-Com `WHATSAPP_TOKEN` e `WHATSAPP_PHONE_ID` configurados, o botão **WhatsApp**
-envia o PDF do pedido pela WhatsApp Cloud API (Meta). Sem credenciais, a
-interface tenta compartilhar o PDF pelo compartilhamento nativo do navegador
-(Web Share API); se o recurso não estiver disponível, baixa o PDF e abre a
-conversa do destinatário no WhatsApp para anexar o arquivo manualmente. O link
-`wa.me` não permite anexar arquivos automaticamente.
+A interface não exibe mais o botão **WhatsApp** nas telas de Pedidos e
+Solicitação de Pagamento. O envio continua disponível pela API (`/api/pedidos/{id}/whatsapp`
+e `/api/ordens/{id}/whatsapp`), que gera o link `wa.me` e, com
+`WHATSAPP_TOKEN` e `WHATSAPP_PHONE_ID` configurados, envia o PDF pela
+WhatsApp Cloud API (Meta). O link `wa.me` não permite anexar arquivos
+automaticamente.
 
 ## O que está implementado
 
@@ -188,14 +188,14 @@ conversa do destinatário no WhatsApp para anexar o arquivo manualmente. O link
 | Funcionários | cadastro com validação de CPF, telefone, inativação (histórico preservado), exclusão (ADMIN, bloqueada quando há diárias), PIX |
 | Fornecedores | cadastro com validação de CPF/CNPJ, contato obrigatório para novos pedidos, vínculo com uma ou mais obras, listagem filtrada pela obra selecionada, inativação, exclusão (ADMIN, bloqueada quando há pedidos/ordens) |
 | Diárias | lançamento individual ou para todos os ativos da obra (com aviso de duplicidade e data não futura), fechamento transacional por período, reabertura (ADMIN) somente se pendente, edição e exclusão (ADMIN) auditadas, histórico de fechadas (pagas ou não) com recálculo de pagamento/gasto na exclusão |
-| Pagamentos | listagem com filtros, PIX visível para ADMIN, FINANCEIRO e usuários com a permissão Pagamentos, pagamento idempotente, gasto com origem única, diárias/ordens marcadas como pagas, exportação CSV |
+| Pagamentos | listagem com filtros e data, botão limpar filtro, PIX visível para ADMIN, FINANCEIRO e usuários com a permissão Pagamentos, pagamento idempotente com escolha da data de pagamento em calendário (usada no gasto, sem data futura), gasto com origem única, diárias/ordens marcadas como pagas, exclusão de pagamentos pendentes e pagos (com estorno do gasto e reversão dos status), exportação CSV |
 | Gastos | consulta por obra, categoria e período, com total, exportação CSV |
-| Pedidos e Solicitação de Pagamento | pedido de orçamento com itens, numeração PO, edição e exclusão (bloqueada após gerar ordem), cancelamento só de ENVIADO, conversão em ordem, ordem direta, numeração N.001 com lock pessimista, aprovação gera pagamento pendente, cancelamento remove pagamento pendente, anexo com troca/remoção, foto/miniatura, texto copiável para WhatsApp |
+| Pedidos e Solicitação de Pagamento | pedido de orçamento com itens numerados no PDF, numeração PO, edição (inclusive depois de gerar a solicitação de pagamento, com os itens refletidos na solicitação; bloqueada após o faturamento) e exclusão (também após gerar a solicitação, cancelando a solicitação pendente; bloqueada após o faturamento), cancelamento só de ENVIADO com reativação de pedido cancelado, reativação de solicitação de pagamento cancelada, assunto editável na solicitação e exibido no PDF, conversão em ordem, status "Solicitação Pagamento Gerada" e "Pedido Faturado" quando a solicitação é paga, ordem direta, numeração N.001 com lock pessimista, aprovação gera pagamento pendente, cancelamento remove pagamento pendente, anexo com troca/remoção, foto/miniatura, PDF |
 | Prestação | abertura, edição dos dados enquanto aberta, lançamentos numerados com edição, exclusão com renumeração, categorias personalizadas com criação, edição e remoção, saldo e aviso de estouro na tela (rótulo de crédito/reembolso somente no PDF), fechamento gera um gasto por despesa e bloqueia edição, anexo/foto com miniatura por lançamento |
 | Ferramentas | cadastro único por nome, quantidade por obra |
 | Locação | locação de ferramentas e equipamentos por obra, com fornecedor cadastrado, descrição, quantidade, unidade, valor, recorrência do vencimento (diária, semanal, quinzenal ou mensal), data de início, data de vencimento, status pendente/enviada para pagamento/pago, geração de solicitação de pagamento com os dados do fornecedor, aprovação e pagamento pela tela de pagamentos, atualização automática dos gastos e da próxima locação, botão pagar e encerrar, edição, exclusão e relatório PDF |
 | Relatórios | PDF do pedido, da ordem de compra, das diárias e da prestação de contas no mesmo modelo visual (título centralizado, identificação, dados em rótulo/valor, seções e rodapé com data/hora); CSV (compatível com Excel) de gastos e pagamentos |
-| WhatsApp | envio do PDF do pedido pela Cloud API quando configurada e link `wa.me` com o texto como alternativa |
+| WhatsApp | envio do PDF do pedido pela Cloud API quando configurada e link `wa.me` como alternativa, disponível pela API (sem botão na interface) |
 | Auditoria | criação, alteração, anexo, exclusão, mudança de status e pagamento de diária, pedido, ordem, pagamento e prestação |
 | Interface | uma página HTML por tela (painel, diárias, pagamentos, gastos, pedidos e solicitações de pagamento, prestação, ferramentas, locação, obras, fornecedores, funcionários, usuários e configurações), com login separado, layout compartilhado, ícones e botões padronizados; layout verificado em 360 px |
 
@@ -242,11 +242,11 @@ periodicamente.
 - `AcessoTest` (13) — autenticação, política de senha, último ADMIN, escopo
 - `CadastroTest` (21) — obras (inclusive status e exclusão), funcionários e fornecedores (inclusive exclusão), CPF/CNPJ
 - `DiariaTest` (25) — lançamento, fechamento, reabertura, edição, histórico
-- `PagamentoTest` (11) — gasto, idempotência, PIX, origem única
-- `CompraTest` (20) — pedidos, ordens, aprovação, cancelamento, anexo, concorrência
+- `PagamentoTest` (15) — gasto, idempotência, data do pagamento, PIX, origem única, exclusão/estorno de pagamentos pendentes e pagos
+- `CompraTest` (32) — pedidos, ordens, aprovação, cancelamento e reativação (pedido e solicitação), assunto, anexo, edição e exclusão após gerar ordem, status faturado após pagamento, concorrência
 - `PrestacaoTest` (21) — numeração, renumeração, saldo, fechamento, reabertura, edição e categorias personalizadas
 - `FerramentaTest` (6) — cadastro, unicidade, quantidades
-- `ApiTest` (19) — login/cookies, 401 sem sessão, CSRF (403), permissões, PIX, expiração, 404, 405 e exclusões
+- `ApiTest` (21) — login/cookies, 401 sem sessão, CSRF (403), permissões, PIX, data de pagamento, expiração, 404, 405 e exclusões
 - `DocumentosTest` (14) — upload/download, formatos, tamanho, texto/WhatsApp, PDFs, locações e anexo de lançamento
 - `LocacaoFerramentaTest` (12) — cadastro, edição, exclusão, valor, recorrência, status/gastos, solicitação/aprovação/pagamento, geração da próxima locação, encerramento e validações
 - `ConformidadeServiceTest` (9) — PIX, cadastros, usuários, senhas, sessões, relatórios, paginação e auditoria

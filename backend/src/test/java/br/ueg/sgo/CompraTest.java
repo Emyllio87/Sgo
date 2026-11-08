@@ -295,18 +295,17 @@ class CompraTest extends TesteBase {
     }
 
     @Test
-    @DisplayName("CT-IMP-51 - pedido que virou ordem não pode ser excluído")
-    void excluirPedidoQueVirouOrdem() {
+    @DisplayName("CT-IMP-51 - pedido cancelado pode ser excluído")
+    void excluirPedidoCancelado() {
         Obra obra = obra("Obra A");
         Sessao almox = almoxarifado(obra);
         Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
         PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
-        ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
-                new BigDecimal("1200.00"), null, null);
+        pedidoService.cancelarPedido(almox, pedido.getId());
 
-        assertThatThrownBy(() -> pedidoService.excluirPedido(almox, pedido.getId()))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessageContaining("gerou ordem");
+        pedidoService.excluirPedido(almox, pedido.getId());
+
+        assertThat(pedidoService.listarPedidos(almox, obra.getId())).isEmpty();
     }
 
     @Test
@@ -328,6 +327,184 @@ class CompraTest extends TesteBase {
     }
 
     @Test
+    @DisplayName("CT-IMP-134 - pedido avulso pode ser criado sem nome e contato do destinatário")
+    void pedidoAvulsoSemDadosDoDestinatario() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+
+        PedidoOrcamento pedido = pedidoService.criarPedido(almox, obra.getId(),
+                DestinatarioTipo.AVULSO, null, null, null, itens());
+
+        assertThat(pedido.getId()).isNotNull();
+        assertThat(pedido.getDestinatarioTipo()).isEqualTo(DestinatarioTipo.AVULSO);
+        assertThat(pedido.getDestinatarioNome()).isNull();
+        assertThat(pedido.getContato()).isNull();
+        assertThat(pedido.getItens()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("CT-IMP-131 - solicitação cancelada pode ser reativada")
+    void reativarSolicitacaoCancelada() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Sessao gestor = gestor(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        OrdemCompra ordem = ordemService.criarOrdem(almox, obra.getId(), null, fornecedor.getId(),
+                new BigDecimal("500.00"), null, null);
+        ordemService.cancelar(gestor, ordem.getId());
+
+        OrdemCompra reativada = ordemService.reativar(gestor, ordem.getId());
+
+        assertThat(reativada.getStatus()).isEqualTo(StatusOrdem.CRIADA);
+        assertThat(ordemService.atualizar(gestor, ordem.getId(), fornecedor.getId(),
+                new BigDecimal("600.00")).getValorTotal()).isEqualByComparingTo("600.00");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-132 - reativar solicitação que veio de pedido mantém o pedido vinculado")
+    void reativarSolicitacaoMantemPedido() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Sessao gestor = gestor(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+        OrdemCompra ordem = ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
+                new BigDecimal("1200.00"), null, null);
+        ordemService.cancelar(gestor, ordem.getId());
+
+        ordemService.reativar(gestor, ordem.getId());
+
+        assertThat(ordemService.buscarOrdem(gestor, ordem.getId()).getStatus())
+                .isEqualTo(StatusOrdem.CRIADA);
+        assertThat(pedidoService.buscarPedido(gestor, pedido.getId()).getStatus())
+                .isEqualTo(StatusPedido.VIROU_ORDEM);
+    }
+
+    @Test
+    @DisplayName("CT-IMP-133 - somente solicitação cancelada pode ser reativada")
+    void reativarSolicitacaoNaoCancelada() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Sessao gestor = gestor(obra);
+        Sessao financeiro = financeiro(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        OrdemCompra ordem = ordemService.criarOrdem(almox, obra.getId(), null, fornecedor.getId(),
+                new BigDecimal("500.00"), null, null);
+        ordemService.aprovar(financeiro, ordem.getId());
+
+        assertThatThrownBy(() -> ordemService.reativar(gestor, ordem.getId()))
+                .isInstanceOf(RegraNegocioException.class)
+                .hasMessageContaining("cancelada");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-129 - excluir pedido que gerou solicitação cancela a solicitação pendente")
+    void excluirPedidoQueGerouSolicitacao() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Sessao gestor = gestor(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+        ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
+                new BigDecimal("1200.00"), null, null);
+
+        pedidoService.excluirPedido(gestor, pedido.getId());
+
+        assertThat(pedidoService.listarPedidos(gestor, obra.getId())).isEmpty();
+        assertThat(ordemService.listarOrdens(gestor, obra.getId())).singleElement()
+                .extracting(OrdemCompra::getStatus)
+                .isEqualTo(StatusOrdem.CANCELADA);
+    }
+
+    @Test
+    @DisplayName("CT-IMP-130 - pedido faturado não pode ser excluído")
+    void excluirPedidoFaturado() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Sessao financeiro = financeiro(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+        ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
+                new BigDecimal("1200.00"), null, null);
+        OrdemCompra ordem = ordemService.listarOrdens(almox, obra.getId()).getFirst();
+        Pagamento pagamento = ordemService.aprovar(financeiro, ordem.getId());
+        pagamentoService.pagar(financeiro, pagamento.getId());
+
+        assertThatThrownBy(() -> pedidoService.excluirPedido(financeiro, pedido.getId()))
+                .isInstanceOf(RegraNegocioException.class)
+                .hasMessageContaining("faturado");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-127 - pedido cancelado pode ser reativado e volta a ficar disponível")
+    void reativarPedidoCancelado() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+        pedidoService.cancelarPedido(almox, pedido.getId());
+
+        PedidoOrcamento reativado = pedidoService.reativarPedido(almox, pedido.getId());
+
+        assertThat(reativado.getStatus()).isEqualTo(StatusPedido.ENVIADO);
+        assertThat(pedidoService.buscarPedido(almox, pedido.getId()).getStatus())
+                .isEqualTo(StatusPedido.ENVIADO);
+        ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
+                new BigDecimal("1200.00"), null, null);
+        assertThat(pedidoService.buscarPedido(almox, pedido.getId()).getStatus())
+                .isEqualTo(StatusPedido.VIROU_ORDEM);
+    }
+
+    @Test
+    @DisplayName("CT-IMP-128 - reativar pedido já disponível é idempotente")
+    void reativarPedidoJaDisponivel() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+
+        PedidoOrcamento reativado = pedidoService.reativarPedido(almox, pedido.getId());
+
+        assertThat(reativado.getStatus()).isEqualTo(StatusPedido.ENVIADO);
+    }
+
+    @Test
+    @DisplayName("CT-IMP-128b - pedido faturado não pode ser reativado")
+    void reativarPedidoFaturado() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Sessao financeiro = financeiro(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+        ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
+                new BigDecimal("1200.00"), null, null);
+        OrdemCompra ordem = ordemService.listarOrdens(almox, obra.getId()).getFirst();
+        Pagamento pagamento = ordemService.aprovar(financeiro, ordem.getId());
+        pagamentoService.pagar(financeiro, pagamento.getId());
+
+        assertThatThrownBy(() -> pedidoService.reativarPedido(financeiro, pedido.getId()))
+                .isInstanceOf(RegraNegocioException.class)
+                .hasMessageContaining("cancelado");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-126 - assunto pode ser informado e editado na solicitação")
+    void assuntoDaSolicitacao() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        OrdemCompra ordem = ordemService.criarOrdem(almox, obra.getId(), null, fornecedor.getId(),
+                new BigDecimal("300.00"), null, null, null, null, "Compra mensal");
+
+        assertThat(ordem.getAssunto()).isEqualTo("Compra mensal");
+
+        OrdemCompra atualizada = ordemService.atualizar(almox, ordem.getId(), fornecedor.getId(),
+                new BigDecimal("300.00"), null, "Compra de fim de mês");
+
+        assertThat(atualizada.getAssunto()).isEqualTo("Compra de fim de mês");
+    }
+
+    @Test
     @DisplayName("CT-IMP-94 - solicitação CRIADA pode ter fornecedor e valor editados")
     void editarOrdem() {
         Obra obra = obra("Obra A");
@@ -344,19 +521,87 @@ class CompraTest extends TesteBase {
     }
 
     @Test
-    @DisplayName("CT-IMP-52 - pedido que virou ordem não pode ser editado")
+    @DisplayName("CT-IMP-52 - pedido enviado para pagamento continua editável e atualiza a solicitação")
     void editarPedidoQueVirouOrdem() {
         Obra obra = obra("Obra A");
         Sessao almox = almoxarifado(obra);
         Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
         PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+        OrdemCompra ordem = ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
+                new BigDecimal("1200.00"), null, null);
+
+        PedidoOrcamento editado = pedidoService.atualizarPedido(almox, pedido.getId(),
+                DestinatarioTipo.AVULSO, null, "Novo", "62999990000", itens());
+
+        assertThat(editado.getStatus()).isEqualTo(StatusPedido.VIROU_ORDEM);
+        assertThat(jdbc.queryForObject("select destinatario_nome from pedido_orcamento where id = ?",
+                String.class, pedido.getId())).isEqualTo("Novo");
+        assertThat(ordemService.buscarOrdem(almox, ordem.getId()).getStatus())
+                .isEqualTo(StatusOrdem.CRIADA);
+        assertThat(ordemService.buscarOrdem(almox, ordem.getId()).getDescricao())
+                .contains("Cimento CP II")
+                .contains("Areia média");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-124 - pedido fica FATURADO quando a solicitação é paga")
+    void pedidoFaturadoAoPagarSolicitacao() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Sessao financeiro = financeiro(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
         ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
                 new BigDecimal("1200.00"), null, null);
+
+        assertThat(pedidoService.buscarPedido(almox, pedido.getId()).getStatus())
+                .isEqualTo(StatusPedido.VIROU_ORDEM);
+
+        OrdemCompra ordem = ordemService.listarOrdens(almox, obra.getId()).stream()
+                .filter(o -> o.getPedido() != null && o.getPedido().getId().equals(pedido.getId()))
+                .findFirst().orElseThrow();
+        Pagamento pagamento = ordemService.aprovar(financeiro, ordem.getId());
+        pagamentoService.pagar(financeiro, pagamento.getId());
+
+        assertThat(pedidoService.buscarPedido(almox, pedido.getId()).getStatus())
+                .isEqualTo(StatusPedido.PEDIDO_FATURADO);
+    }
+
+    @Test
+    @DisplayName("CT-IMP-125 - pedido faturado não pode ser editado")
+    void editarPedidoFaturado() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Sessao financeiro = financeiro(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+        ordemService.criarOrdem(almox, obra.getId(), pedido.getId(), null,
+                new BigDecimal("1200.00"), null, null);
+        OrdemCompra ordem = ordemService.listarOrdens(almox, obra.getId()).stream()
+                .filter(o -> o.getPedido() != null && o.getPedido().getId().equals(pedido.getId()))
+                .findFirst().orElseThrow();
+        Pagamento pagamento = ordemService.aprovar(financeiro, ordem.getId());
+        pagamentoService.pagar(financeiro, pagamento.getId());
 
         assertThatThrownBy(() -> pedidoService.atualizarPedido(almox, pedido.getId(),
                 DestinatarioTipo.AVULSO, null, "Novo", "62999990000", itens()))
                 .isInstanceOf(RegraNegocioException.class)
-                .hasMessageContaining("somente pedido ENVIADO");
+                .hasMessageContaining("faturado");
+    }
+
+    @Test
+    @DisplayName("CT-IMP-99 - pedido cancelado não pode ser editado")
+    void editarPedidoCancelado() {
+        Obra obra = obra("Obra A");
+        Sessao almox = almoxarifado(obra);
+        Fornecedor fornecedor = fornecedor("Depósito Central", "11222333000181");
+        PedidoOrcamento pedido = novoPedido(almox, obra, fornecedor);
+        pedidoService.cancelarPedido(almox, pedido.getId());
+
+        assertThatThrownBy(() -> pedidoService.atualizarPedido(almox, pedido.getId(),
+                DestinatarioTipo.AVULSO, null, "Novo", "62999990000", itens()))
+                .isInstanceOf(RegraNegocioException.class)
+                .hasMessageContaining("cancelado");
     }
 
     @Test
