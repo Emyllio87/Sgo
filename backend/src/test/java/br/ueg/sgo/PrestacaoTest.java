@@ -173,6 +173,32 @@ class PrestacaoTest extends TesteBase {
     }
 
     @Test
+    @DisplayName("CT-IMP-147 - prestação pode ser excluída junto com lançamentos e gastos gerados")
+    void excluirPrestacao() {
+        Obra obra = obra("Obra A");
+        Sessao gestor = gestor(obra);
+        Sessao financeiro = financeiro(obra);
+        Prestacao prestacao = novaPrestacao(gestor, obra, "1000.00");
+        prestacaoService.lancar(gestor, prestacao.getId(), "Material", ontem,
+                new BigDecimal("400.00"), CategoriaDespesa.MATERIAL, null, null);
+        prestacaoService.lancar(gestor, prestacao.getId(), "Transporte", ontem,
+                new BigDecimal("100.00"), CategoriaDespesa.TRANSPORTE, null, null);
+        prestacaoService.fechar(financeiro, prestacao.getId());
+
+        prestacaoService.excluirPrestacao(gestor, prestacao.getId());
+
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from prestacao where id = ?", Integer.class, prestacao.getId())).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from prestacao_lancamento where prestacao_id = ?",
+                Integer.class, prestacao.getId())).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from gasto where obra_id = ?", Integer.class, obra.getId())).isZero();
+        assertThatThrownBy(() -> prestacaoService.buscar(gestor, prestacao.getId()))
+                .hasMessageContaining("não encontrada");
+    }
+
+    @Test
     @DisplayName("CT-IMP-99 - prestação fechada pode ser reaberta e remove os gastos gerados")
     void reabrirPrestacao() {
         Obra obra = obra("Obra A");

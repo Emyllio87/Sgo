@@ -323,6 +323,32 @@ public class PrestacaoService {
                 removido, "excluído", sessao.usuarioId());
     }
 
+    @Transactional
+    public void excluirPrestacao(Sessao sessao, Long prestacaoId) {
+        acesso.exigirAcao(sessao, Permissao.PRESTACOES, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+
+        Prestacao prestacao = prestacoes.findById(prestacaoId)
+                .orElseThrow(() -> new NaoEncontradoException("prestação não encontrada"));
+        acesso.exigirObra(sessao, prestacao.getObra().getId());
+
+        // Ao excluir a prestação, os gastos já gerados por ela devem sair junto,
+        // caso contrário ficariam órfãos nas telas de gastos/relatórios.
+        for (PrestacaoLancamento lancamento : prestacao.getLancamentos()) {
+            for (Gasto gasto : gastos.findByOrigemTipoAndOrigemId(
+                    OrigemGasto.LANCAMENTO, lancamento.getId())) {
+                auditoria.registrar("GASTO", gasto.getId(), "exclusao",
+                        gasto.getValor(), null, sessao.usuarioId());
+                gastos.delete(gasto);
+            }
+        }
+        gastos.flush();
+
+        auditoria.registrar("PRESTACAO", prestacaoId, "exclusao",
+                prestacao.getTitulo(), null, sessao.usuarioId());
+        prestacoes.delete(prestacao);
+        prestacoes.flush();
+    }
+
     @Transactional(readOnly = true)
     public Resumo resumo(Sessao sessao, Long prestacaoId) {
         Prestacao prestacao = prestacoes.findById(prestacaoId)

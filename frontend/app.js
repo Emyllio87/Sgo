@@ -2382,6 +2382,9 @@ async function mostrarPrestacao(id) {
                 ${detalhe.status === 'ABERTA'
                     ? '<button class="btn btn-sm btn-success" id="btn-fechar-prestacao"><i class="bi bi-lock me-1"></i>Fechar prestação</button>'
                     : '<button class="btn btn-sm btn-outline-warning" id="btn-reabrir-prestacao"><i class="bi bi-unlock me-1"></i>Reabrir prestação</button>'}
+                <button class="btn btn-sm btn-outline-danger" id="btn-excluir-prestacao"
+                        title="Excluir prestação">
+                    <i class="bi bi-trash me-1"></i>Excluir prestação</button>
             </div>
         </div>
 
@@ -2567,6 +2570,26 @@ async function mostrarPrestacao(id) {
             try {
                 await api(`/prestacoes/${id}/reabrir`, { method: 'POST' });
                 notificar('Prestação reaberta.');
+                await carregarPrestacoes();
+            } catch (e) {
+                erro(e);
+            }
+        });
+    }
+
+    const excluirPrestacao = $('#btn-excluir-prestacao');
+    if (excluirPrestacao) {
+        excluirPrestacao.addEventListener('click', async () => {
+            const aviso = detalhe.lancamentos.length > 0
+                ? ` Excluir também os ${detalhe.lancamentos.length} lançamento(s) da prestação?`
+                : '';
+            if (!confirm(`Excluir a prestação "${detalhe.titulo}"?${aviso} Esta ação não pode ser desfeita.`)) return;
+            try {
+                await api(`/prestacoes/${id}`, { method: 'DELETE' });
+                estado.prestacaoId = null;
+                estado.prestacaoDetalhe = null;
+                notificar('Prestação excluída.');
+                mostrarAbaPrestacao('lista');
                 await carregarPrestacoes();
             } catch (e) {
                 erro(e);

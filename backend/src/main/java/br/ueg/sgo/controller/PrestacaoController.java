@@ -63,6 +63,11 @@ public class PrestacaoController {
                 req.dataAbertura(), req.valorRecebido());
     }
 
+    @DeleteMapping("/{id}")
+    public void excluirPrestacao(Sessao sessao, @PathVariable Long id) {
+        prestacoes.excluirPrestacao(sessao, id);
+    }
+
     @GetMapping
     public java.util.List<Prestacao> listar(Sessao sessao,
                                             @RequestParam(required = false) Long obraId,
