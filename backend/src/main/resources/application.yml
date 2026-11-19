@@ -38,5 +38,6 @@ sgo:
     cookie-csrf: SGO_CSRF
     cookie-secure: ${COOKIE_SECURE:false}
   anexos:
-    pasta: ${SGO_ANEXOS_PASTA:${user.home}/sgo-anexos}
+    # Pasta própria da Versão 2.0: separada da pasta da Versão 1.0 (~/sgo-anexos).
+    pasta: ${SGO_ANEXOS_PASTA:${user.home}/sgo-anexos-v2}
     tamanho-maximo-mb: 5

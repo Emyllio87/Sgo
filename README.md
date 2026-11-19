@@ -52,6 +52,23 @@ sgo/
 - PostgreSQL 17 (produção)
 - H2 em modo PostgreSQL (testes automatizados)
 
+## Banco de dados desta versão
+
+A Versão 2.0 usa um banco separado, com nome próprio: **`sgo_v2`**. O banco
+`sgo` pertence à Versão 1.0 e não é alterado nem utilizado por este projeto.
+Os anexos também ficam em pasta separada (`~/sgo-anexos-v2`).
+
+Na primeira execução:
+
+```bash
+sudo bash scripts/criar-banco-v2.sh     # cria o banco vazio sgo_v2
+bash scripts/subir-v2.sh 8080           # migrations + admin + aplicação
+```
+
+O schema é criado pelas migrations do Flyway ao subir a aplicação, e o
+administrador padrão é `admin@sgo.test` / `Admin123`. Para apontar para outro
+banco, use as variáveis `DB_URL`, `DB_USER` e `DB_PASSWORD`.
+
 **Frontend**
 - HTML, CSS e JavaScript puros
 - Bootstrap 5

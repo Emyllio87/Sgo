@@ -200,7 +200,10 @@ public class OrdemService {
 
     @Transactional
     public Pagamento aprovar(Sessao sessao, Long ordemId) {
-        acesso.exigirAcao(sessao, Permissao.COMPRAS, Perfil.GESTOR, Perfil.FINANCEIRO, Perfil.ADMIN);
+        // Locação gerada para pagamento pode ser aprovada pelo setor de locações,
+        // já que a solicitação nasce da tela de locações e não de Compras.
+        acesso.exigirAcao(sessao, Permissao.LOCACOES, Perfil.GESTOR, Perfil.FINANCEIRO,
+                Perfil.ADMIN, Perfil.ALMOXARIFADO);
 
         OrdemCompra ordem = ordens.findById(ordemId)
                 .orElseThrow(() -> new NaoEncontradoException("ordem não encontrada"));

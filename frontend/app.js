@@ -1559,6 +1559,7 @@ async function carregarPagamentos() {
     const podePagar = podeAdministrar() || estado.usuario.perfil === 'FINANCEIRO'
         || (estado.usuario.perfil === 'USUARIO' && temPermissao('PAGAMENTOS'));
     const mostrarObra = exibirObra();
+    const elegivel = (p) => (typeof p.podePagar === 'boolean' ? p.podePagar : podePagar);
 
     $('#lista-pagamentos').innerHTML = itens.length === 0
         ? '<p class="tabela-vazia mb-0">Nenhum pagamento encontrado.</p>'
@@ -1575,10 +1576,12 @@ async function carregarPagamentos() {
                  <td>${p.chavePix ? esc(p.chavePix) : '<span class="text-muted">oculto</span>'}</td>
                  <td><span class="badge text-bg-${p.status === 'PAGO' ? 'success' : 'warning'}">${p.status}</span></td>
                  <td class="text-end">
-                   ${p.status === 'PENDENTE' && podePagar
+                   ${p.status === 'PENDENTE' && elegivel(p)
                     ? `<button class="btn btn-sm btn-success" data-pagar="${p.id}"
                               data-favorecido="${esc(p.favorecido)}">
                          <i class="bi bi-calendar-check me-1"></i>Pagar</button>` : ''}
+                   ${p.status === 'PENDENTE' && p.tipo === 'ORDEM_COMPRA' && !elegivel(p)
+                    ? '<span class="text-muted small me-2">Aguardando aprovação</span>' : ''}
                    ${podePagar
                     ? `<button class="btn btn-sm btn-outline-danger" data-excluir-pagamento="${p.id}"
                               data-status="${p.status}" title="Excluir pagamento">

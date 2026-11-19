@@ -85,7 +85,7 @@ public class PagamentoService {
                                 String chavePix, java.math.BigDecimal valor,
                                 LocalDate periodoInicio, LocalDate periodoFim,
                                 LocalDateTime criadoEm, LocalDateTime pagoEm,
-                                StatusPagamento status) {
+                                StatusPagamento status, boolean podePagar) {
     }
 
     @Transactional(readOnly = true)
@@ -106,7 +106,10 @@ public class PagamentoService {
                         p.getId(), p.getObra().getId(), p.getTipo(), p.getFavorecidoNome(),
                         podeVerPix ? p.getChavePix() : null,
                         p.getValor(), p.getPeriodoInicio(), p.getPeriodoFim(),
-                        p.getCriadoEm(), p.getPagoEm(), p.getStatus()))
+                        p.getCriadoEm(), p.getPagoEm(), p.getStatus(),
+                        sessao.isAdmin() || sessao.perfil() == Perfil.FINANCEIRO
+                                || (sessao.perfil() == Perfil.USUARIO
+                                && sessao.temPermissao(Permissao.PAGAMENTOS))))
                 .toList();
     }
 

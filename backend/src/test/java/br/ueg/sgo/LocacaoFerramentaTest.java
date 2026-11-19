@@ -11,6 +11,8 @@ import br.ueg.sgo.model.OrdemCompra;
 import br.ueg.sgo.model.OrigemGasto;
 import br.ueg.sgo.model.RecorrenciaLocacao;
 import br.ueg.sgo.model.StatusLocacao;
+import br.ueg.sgo.model.StatusPagamento;
+import br.ueg.sgo.model.TipoPagamento;
 import br.ueg.sgo.repository.GastoRepository;
 import br.ueg.sgo.service.LocacaoFerramentaService;
 import org.junit.jupiter.api.DisplayName;
@@ -249,6 +251,34 @@ class LocacaoFerramentaTest extends TesteBase {
                 .filter(l -> l.status() == StatusLocacao.PENDENTE)
                 .findFirst().orElseThrow();
         assertThat(proxima.dataVencimento()).isEqualTo(vencimento.plusMonths(1));
+    }
+
+    @Test
+    @DisplayName("CT-IMP-128 - almoxarifado aprova a solicitação gerada pela locação")
+    void almoxarifadoAprovaSolicitacaoDaLocacao() {
+        Obra obra = obra("Obra A");
+        Sessao gestor = gestor(obra);
+        Sessao almoxarifado = almoxarifado(obra);
+        Fornecedor fornecedor = fornecedor("Locadora Central", "11222333000181");
+        LocalDate hoje = LocalDate.now();
+        LocacaoFerramentaService.LocacaoView locacao = locacaoFerramentaService.criar(
+                gestor, obra.getId(), fornecedor.getId(), "Betoneira",
+                BigDecimal.ONE, "UN", new BigDecimal("300.00"),
+                RecorrenciaLocacao.MENSAL, hoje, hoje.plusDays(30));
+        locacaoFerramentaService.enviarParaPagamento(gestor, locacao.id());
+        OrdemCompra ordem = ordemService.listarOrdens(gestor, obra.getId()).stream()
+                .filter(o -> o.getLocacao() != null
+                        && o.getLocacao().getId().equals(locacao.id()))
+                .findFirst().orElseThrow();
+
+        var pagamento = ordemService.aprovar(almoxarifado, ordem.getId());
+
+        assertThat(pagamento.getStatus()).isEqualTo(StatusPagamento.PENDENTE);
+        assertThat(pagamento.getValor()).isEqualByComparingTo("300.00");
+        assertThat(pagamentoService.listar(financeiro(obra), TipoPagamento.ORDEM_COMPRA,
+                StatusPagamento.PENDENTE, obra.getId(), null, null))
+                .singleElement()
+                .satisfies(v -> assertThat(v.podePagar()).isTrue());
     }
 
     @Test
