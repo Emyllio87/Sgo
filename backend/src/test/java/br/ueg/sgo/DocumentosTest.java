@@ -419,7 +419,7 @@ class DocumentosTest extends TesteBase {
     }
 
     @Test
-    @DisplayName("CT-IMP-140 - PDF de fornecedores lista os fornecedores cadastrados")
+    @DisplayName("CT-IMP-148 - PDF de fornecedores lista os fornecedores cadastrados")
     void pdfFornecedores() throws Exception {
         Obra obra = obra("Obra A");
         Usuario admin = usuario(Perfil.ADMIN, obra);
@@ -445,7 +445,7 @@ class DocumentosTest extends TesteBase {
     }
 
     @Test
-    @DisplayName("CT-IMP-141 - PDF de funcionários lista os funcionários cadastrados")
+    @DisplayName("CT-IMP-149 - PDF de funcionários lista os funcionários cadastrados")
     void pdfFuncionarios() throws Exception {
         Obra obra = obra("Obra A");
         Usuario gestor = usuarioComPerfil(Perfil.GESTOR, obra);
@@ -469,7 +469,7 @@ class DocumentosTest extends TesteBase {
     }
 
     @Test
-    @DisplayName("CT-IMP-142 - PDF de usuários lista os usuários cadastrados")
+    @DisplayName("CT-IMP-150 - PDF de usuários lista os usuários cadastrados")
     void pdfUsuarios() throws Exception {
         Obra obra = obra("Obra A");
         Usuario admin = usuario(Perfil.ADMIN, obra);
@@ -493,7 +493,7 @@ class DocumentosTest extends TesteBase {
     }
 
     @Test
-    @DisplayName("CT-IMP-143 - PDF de pagamentos realizados traz o favorecido e a data de criação")
+    @DisplayName("CT-IMP-151 - PDF de pagamentos realizados traz o favorecido e a data de criação")
     void pdfPagamentos() throws Exception {
         Obra obra = obra("Obra A");
         Usuario financeiro = usuarioComPerfil(Perfil.FINANCEIRO, obra);
@@ -524,7 +524,7 @@ class DocumentosTest extends TesteBase {
     }
 
     @Test
-    @DisplayName("CT-IMP-144 - cabeçalho dos PDFs não repete o nome da obra")
+    @DisplayName("CT-IMP-152 - cabeçalho dos PDFs não repete o nome da obra")
     void cabecalhoNaoRepeteObra() throws Exception {
         Obra obra = obra("Obra Cabecalho");
         Usuario admin = usuarioComPerfil(Perfil.ADMIN, obra);

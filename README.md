@@ -6,7 +6,7 @@ Sistema web para controle administrativo e financeiro de obras.
 
 ```text
 sgo/
-├── backend/                  # projeto Maven (Spring Boot)
+├── backend/                  # API REST (Spring Boot)
 │   ├── pom.xml
 │   └── src/
 │       ├── main/java/br/ueg/sgo/
@@ -20,7 +20,7 @@ sgo/
 │       └── test/             # testes automatizados
 ├── frontend/                 # HTML, CSS e JavaScript puros
 │   ├── index.html            # login
-│   ├── painel.html           # uma página para cada tela
+│   ├── painel.html           # painel principal
 │   ├── diarias.html
 │   ├── pagamentos.html
 │   ├── gastos.html
@@ -36,7 +36,9 @@ sgo/
 │   ├── layout.js             # navbar e menu compartilhados
 │   ├── app.js
 │   └── styles.css
-└── scripts/                  # scripts de apoio
+└── docs/                     # documentação do projeto
+    ├── versao 2.0/           # documentos em PDF
+    └── apresentacao/         # slides e vídeo
 ```
 
 ## Stack
@@ -52,23 +54,6 @@ sgo/
 - PostgreSQL 17 (produção)
 - H2 em modo PostgreSQL (testes automatizados)
 
-## Banco de dados desta versão
-
-A Versão 2.0 usa um banco separado, com nome próprio: **`sgo_v2`**. O banco
-`sgo` pertence à Versão 1.0 e não é alterado nem utilizado por este projeto.
-Os anexos também ficam em pasta separada (`~/sgo-anexos-v2`).
-
-Na primeira execução:
-
-```bash
-sudo bash scripts/criar-banco-v2.sh     # cria o banco vazio sgo_v2
-bash scripts/subir-v2.sh 8080           # migrations + admin + aplicação
-```
-
-O schema é criado pelas migrations do Flyway ao subir a aplicação, e o
-administrador padrão é `admin@sgo.test` / `Admin123`. Para apontar para outro
-banco, use as variáveis `DB_URL`, `DB_USER` e `DB_PASSWORD`.
-
 **Frontend**
 - HTML, CSS e JavaScript puros
 - Bootstrap 5
@@ -79,7 +64,21 @@ banco, use as variáveis `DB_URL`, `DB_USER` e `DB_PASSWORD`.
 - MockMvc
 - Mockito
 - ArchUnit
-- JaCoCo (cobertura mínima de 80 % nos services)
+- JaCoCo (cobertura mínima de 80% nos services)
 
 **Build**
 - Maven
+
+## Execução
+
+Requer o banco `sgo_v2` criado no PostgreSQL. O schema é criado pelas
+migrations do Flyway ao subir a aplicação, e o administrador padrão é
+`admin@sgo.test` / `Admin123`.
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+A aplicação sobe em `http://localhost:8080`. Para apontar para outro banco,
+use as variáveis `DB_URL`, `DB_USER` e `DB_PASSWORD`.

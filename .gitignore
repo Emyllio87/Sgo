@@ -1,6 +1,8 @@
 target/
 *.class
 *.log
+docs/html/
+docs/_docx_tmp/
 .idea/
 *.iml
 .vscode/
