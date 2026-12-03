@@ -6,21 +6,30 @@ Sistema web para controle administrativo e financeiro de obras.
 
 ```text
 sgo/
-├── backend/                  # API REST (Spring Boot)
+├── README.md
+├── .gitignore
+├── backend/                      # API REST (Spring Boot)
 │   ├── pom.xml
 │   └── src/
-│       ├── main/java/br/ueg/sgo/
-│       │   ├── controller/   # controllers REST
-│       │   ├── service/      # regras de negócio e validadores
-│       │   ├── repository/   # repositórios Spring Data
-│       │   ├── model/        # entidades e enums do domínio
-│       │   ├── config/       # sessão, segurança e dados iniciais
-│       │   └── exception/    # exceções e handler global
-│       ├── main/resources/   # application*.yml e migrations Flyway
-│       └── test/             # testes automatizados
-├── frontend/                 # HTML, CSS e JavaScript puros
-│   ├── index.html            # login
-│   ├── painel.html           # painel principal
+│       ├── main/
+│       │   ├── java/br/ueg/sgo/
+│       │   │   ├── SgoApplication.java
+│       │   │   ├── config/       # sessão, segurança e dados iniciais
+│       │   │   ├── controller/   # controllers REST
+│       │   │   ├── exception/    # exceções e handler global
+│       │   │   ├── model/        # entidades e enums do domínio
+│       │   │   ├── repository/   # repositórios Spring Data
+│       │   │   └── service/      # regras de negócio e validadores
+│       │   └── resources/
+│       │       ├── application.yml
+│       │       ├── application-postgres.yml
+│       │       └── db/migration/ # migrations Flyway (V1 a V25)
+│       └── test/
+│           ├── java/br/ueg/sgo/  # testes de API, services e arquitetura
+│           └── resources/application-test.yml
+├── frontend/                     # HTML, CSS e JavaScript puros
+│   ├── index.html                # login
+│   ├── painel.html               # painel principal
 │   ├── diarias.html
 │   ├── pagamentos.html
 │   ├── gastos.html
@@ -33,12 +42,12 @@ sgo/
 │   ├── funcionarios.html
 │   ├── usuarios.html
 │   ├── configuracoes.html
-│   ├── layout.js             # navbar e menu compartilhados
+│   ├── layout.js                 # navbar e menu compartilhados
 │   ├── app.js
 │   └── styles.css
-└── docs/                     # documentação do projeto
-    ├── versao 2.0/           # documentos em PDF
-    └── apresentacao/         # slides e vídeo
+└── docs/                         # documentação do projeto
+    ├── versao 2.0/               # 6 documentos em PDF
+    └── apresentacao/             # PDF de slides e vídeo da apresentação
 ```
 
 ## Stack
